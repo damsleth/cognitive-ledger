@@ -87,25 +87,25 @@ Written by `format_note()` + `write_to_inbox()` (`yaams/promote/review.py:31`,
 The file below is what YAAMS emitted *before* the v1 drift fixes in §2b. It is
 kept as the before-picture; for what YAAMS writes today see §2c.
 
-A live file from the then-current `~/yaams/ledger-inbox/`:
+An invented file in the shape the then-current `~/yaams/ledger-inbox/` held:
 
 ```markdown
 ---
 created: 2026-06-04T11:23:25Z
 updated: 2026-06-04T11:23:25Z
 tags:
-  - røde-kors
-  - volunteer
+  - baking
+  - hobby
 confidence: 0.7
 source: yaams
 scope: personal
 lang: en
 ---
 
-# AFØR krever minimum tre år å oppnå
+# Surdeigsstarter må mates daglig i romtemperatur
 
 ## Statement
-Kvalifikasjonen Avansert Førstehjelp (AFØR) tar minimum tre år å oppnå...
+En surdeigsstarter som står i romtemperatur må mates hver dag...
 
 ## Detail
 - ...
@@ -202,7 +202,7 @@ timeline) so provenance survives.
 ---
 created: 2026-06-04T11:23:25Z
 updated: 2026-06-04T11:23:25Z
-tags: [røde-kors, volunteer]
+tags: [baking, hobby]
 confidence: 0.7
 source: inferred            # was: yaams — now a valid cogled enum value
 scope: personal
@@ -211,7 +211,7 @@ lang: en
 contract_version: 1
 promoted_by: yaams
 yaams_candidate_id: a1b2c3d4e5f60718     # 16-hex stable id; rejection key
-yaams_entity: "AFØR"                       # canonical entity name
+yaams_entity: "Surdeig"                       # canonical entity name
 yaams_source_item_ids: [sha_item_1, sha_item_2]   # tier-1 item ids in cluster
 ---
 ```
@@ -243,7 +243,7 @@ Line schema:
   "contract_version": 1,
   "rejected_at": "2026-06-08T09:12:00Z",
   "yaams_candidate_id": "a1b2c3d4e5f60718",
-  "yaams_entity": "AFØR",
+  "yaams_entity": "Surdeig",
   "yaams_source_item_ids": ["sha_item_1", "sha_item_2"],
   "title": "AFØR krever minimum tre år å oppnå",
   "filename": "fact__afr_krever_minimum_tre_r_oppn.md",

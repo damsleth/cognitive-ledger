@@ -178,11 +178,11 @@ def decode_project_context(memory_dir: Path) -> ProjectContext:
     name, both of which survive the ambiguity.
 
     Examples (folder name -> project, scope):
-      -Users-damsleth-code-YAAMS            -> ("yaams", "dev")
-      -Users-damsleth-code-cognitive-ledger -> ("cognitive-ledger", "dev")
-      -Users-damsleth-brain                 -> ("brain", "personal")
-      -Users-damsleth                       -> ("", "meta")
-      -Users-damsleth--claude-projects      -> ("", "meta")
+      -Users-me-code-YAAMS            -> ("yaams", "dev")
+      -Users-me-code-cognitive-ledger -> ("cognitive-ledger", "dev")
+      -Users-me-brain                 -> ("brain", "personal")
+      -Users-me                       -> ("", "meta")
+      -Users-me--claude-projects      -> ("", "meta")
     """
     name = memory_dir.parent.name  # the encoded-cwd folder
     lowered = name.lower()
