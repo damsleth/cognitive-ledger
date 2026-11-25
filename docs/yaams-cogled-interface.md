@@ -245,7 +245,7 @@ Line schema:
   "yaams_candidate_id": "a1b2c3d4e5f60718",
   "yaams_entity": "Surdeig",
   "yaams_source_item_ids": ["sha_item_1", "sha_item_2"],
-  "title": "AFØR krever minimum tre år å oppnå",
+  "title": "Surdeigsstarter må mates daglig i romtemperatur",
   "filename": "fact__afr_krever_minimum_tre_r_oppn.md",
   "reason": "discarded"
 }
