@@ -154,6 +154,13 @@ Direct loops include `status: open` and a `## Next action` checkbox, so the
 tool's own `ledger sleep lint` accepts what it writes. Bare `--link` values
 become `[[wikilinks]]`; URLs and explicit Markdown links pass through unchanged.
 
+Project decisions can be recorded with
+`ledger projects decide <project> --area architecture|product|style --evidence "<exact quote>" -- "<decision>"`.
+Evidence and decision must be nonempty single lines. Near-duplicates in the same
+area are refused (exit 1) with the existing line; `--supersede` marks it as
+superseded and appends the new decision. Use `--agent` for agent-written
+decisions and `--json` for an action envelope. Success exits 0.
+
 ## Indexing and Retrieval
 
 ### Build indices

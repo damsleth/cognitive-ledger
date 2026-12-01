@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from ledger import hubs
+from ledger.conventions import action_envelope
 
 _ADD_FIELDS = {
     "people": (("--entity", "entity", None), ("--sphere", "spheres", "append"), ("--org", "orgs", "append"),
@@ -50,6 +51,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         p.add_argument("--json", action="store_true")
         p = sub.add_parser("resolve", help="slug for a name (hubs first, then yaams aliases)")
         p.add_argument("name")
+        if kind == "projects":
+            p = sub.add_parser("decide", help="append an evidence-backed project decision")
+            p.add_argument("name")
+            p.add_argument("--area", choices=("architecture", "product", "style"), required=True)
+            p.add_argument("--evidence", required=True)
+            p.add_argument("--supersede", action="store_true")
+            p.add_argument("--agent", action="store_true")
+            p.add_argument("--json", action="store_true")
+            p.add_argument("decision")
     parser = subparsers.add_parser("unreviewed", help="list or accept agent-written content")
     parser.add_argument("--accept", nargs="+", metavar="PATH", help="mark these notes reviewed")
     parser.add_argument("--json", action="store_true")
@@ -96,6 +106,17 @@ def handle(args: argparse.Namespace) -> int:
     elif cmd == "set":
         path = hubs.set_section(kind, _slug(kind, args.name), args.section, args.text, agent=args.agent)
         _emit(args, {"ok": True, "path": str(path)}, f"updated {args.section} in {path}")
+    elif cmd == "decide":
+        try:
+            path, line = hubs.decide(_slug(kind, args.name), args.area, args.evidence, args.decision,
+                                     supersede=args.supersede, agent=args.agent)
+        except (ValueError, FileNotFoundError, SystemExit) as exc:
+            error = {"code": "duplicate" if isinstance(exc, hubs.DuplicateDecision) else "invalid",
+                     "message": str(exc)}
+            _emit(args, action_envelope(command="projects decide", ok=False, error=error), f"error: {exc}")
+            return 1
+        _emit(args, action_envelope(command="projects decide", ok=True,
+                                    stats={"path": str(path), "decision": line}), line)
     elif cmd == "resolve":
         slug = hubs.resolve(kind, args.name)
         print(slug or "")

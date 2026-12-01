@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from ledger.config import get_config
+from ledger.duplicates import _jaccard, _normalize_title, _word_set
 from ledger.io.safe_write import FileLock, append_timeline_entry, safe_write_text
 from ledger.layout import (
     INDICES_SUBDIR,
@@ -341,6 +342,57 @@ def set_section(
 
     _mutate(path, root, f"{heading}: rewritten{' by agent' if agent else ''}", edit)
     return path
+
+
+class DuplicateDecision(ValueError):
+    pass
+
+
+def decide(slug: str, area: str, evidence: str, decision: str, *, supersede: bool = False,
+           agent: bool = False, notes_dir: Path | None = None) -> tuple[Path, str]:
+    if area not in ("architecture", "product", "style"):
+        raise ValueError("invalid decision area")
+    if not evidence.strip() or not decision.strip():
+        raise ValueError("decision and evidence must not be empty")
+    if any(c in evidence + decision for c in "\r\n"):
+        raise ValueError("decision and evidence must each be one line")
+    if "<private" in (evidence + decision).lower():
+        raise ValueError("private content does not belong in a project decision")
+    root = _notes_dir(notes_dir)
+    path = hub_path("projects", slug, root)
+    date = _today()
+    line = f'- {date} [{area}] {decision.strip()} (evidence: {json.dumps(evidence, ensure_ascii=False)})'
+
+    def edit(fm, block, body):
+        span = _section_span(body, "Decisions")
+        content = body[span[1]:span[2]].rstrip("\n") if span else ""
+        best, best_score = None, 0.0
+        for old in content.splitlines():
+            match = re.fullmatch(r"- \d{4}-\d{2}-\d{2} \[([^]]+)\] (.*?) \(evidence: .*\)", old)
+            if not match or match.group(1) != area:
+                continue
+            previous = match.group(2)
+            score = 1.0 if _normalize_title(previous) == _normalize_title(decision) else _jaccard(
+                _word_set(previous), _word_set(decision))
+            if score >= 0.8 and score > best_score:
+                best, best_score = old, score
+        if best and not supersede:
+            raise DuplicateDecision(best)
+        if best:
+            content = content.replace(best, f"~~{best}~~ superseded {date}", 1)
+        content = (content + "\n" if content else "") + line
+        if span:
+            body = _replace_span(body, span[1], span[2], content)
+        else:
+            log_span = _section_span(body, "Log")
+            at = log_span[0] if log_span else len(body)
+            body = body[:at].rstrip("\n") + f"\n\n## Decisions\n{content}\n\n" + body[at:]
+        changes: dict[str, Any] = {"updated": _now(), "last_activity": date}
+        if agent:
+            changes["reviewed"] = False
+        return _patch_frontmatter(block, changes), body, line
+
+    return path, _mutate(path, root, f"decision: {decision[:80]}", edit)
 
 
 def unreviewed(notes_dir: Path | None = None) -> list[dict[str, Any]]:

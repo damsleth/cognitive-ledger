@@ -154,3 +154,45 @@ def test_accept_keeps_updated_and_logs_a_reviewed_event(notes):
     assert "updated: 2025-01-01T00:00:00Z" in path.read_text()
     events = [json.loads(line) for line in (notes / "08_indices" / "timeline.jsonl").read_text().splitlines()]
     assert events[-1]["action"] == "reviewed"
+
+
+def test_project_decision_deduplication_and_supersession(notes):
+    path = hubs.create("projects", "acme", "Acme", notes_dir=notes)
+    _, line = hubs.decide("acme", "architecture", "Use local storage", "Use local storage",
+                          agent=True, notes_dir=notes)
+    before = path.read_text()
+    with pytest.raises(hubs.DuplicateDecision, match="Use local storage"):
+        hubs.decide("acme", "architecture", "Use local storage", "Use local storage", notes_dir=notes)
+    assert path.read_text() == before
+    hubs.decide("acme", "product", "Use local storage", "Use local storage", notes_dir=notes)
+    hubs.decide("acme", "architecture", "Keep local storage", "Use local storage",
+                supersede=True, notes_dir=notes)
+    text = path.read_text()
+    assert f"~~{line}~~ superseded " in text
+    assert "reviewed: false" in text
+    with pytest.raises(ValueError):
+        hubs.decide("acme", "style", " ", "Choose concise output", notes_dir=notes)
+
+
+def test_project_decide_cli_envelope(notes, capsys):
+    import argparse
+    import json
+
+    from ledger import hubs_cli
+    from ledger.config import LedgerConfig, reset_config, set_config
+
+    hubs.create("projects", "acme", "Acme", notes_dir=notes)
+    set_config(LedgerConfig(ledger_root=notes.parent, ledger_notes_dir=notes))
+    parser = argparse.ArgumentParser()
+    hubs_cli.register(parser.add_subparsers(dest="command", required=True))
+    args = parser.parse_args(["projects", "decide", "acme", "--area", "style", "--evidence",
+                              "Keep it brief", "--json", "--", "Use brief text"])
+    try:
+        assert hubs_cli.handle(args) == 0
+        assert json.loads(capsys.readouterr().out)["ok"] is True
+        assert hubs_cli.handle(args) == 1
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["error"]["code"] == "duplicate"
+        assert "Use brief text" in payload["error"]["message"]
+    finally:
+        reset_config()
