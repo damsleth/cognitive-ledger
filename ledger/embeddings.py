@@ -403,8 +403,12 @@ def _ollama_embed_texts(texts: list[str], model: str, device: str | None, batch_
             # bge-m3's sentence-transformers window is 8192 tokens; without
             # num_ctx/num_batch Ollama stops at 2048 and long notes drift from
             # vectors built by the local backend (they share an index dir).
+            # Short batches (queries) use 512, the window yaams queries with:
+            # Ollama reloads the model whenever num_ctx changes, and 8192 holds
+            # ~1 GB instead of ~0.6 GB. 1000 chars stays under 512 tokens.
+            window = 512 if max(len(t) for t in batch) <= 1000 else 8192
             payload = json.dumps({"model": model.split("/")[-1].lower(), "input": batch, "truncate": True,
-                                  "options": {"num_ctx": 8192, "num_batch": 8192},
+                                  "options": {"num_ctx": window, "num_batch": window},
                                   "keep_alive": cfg.embed_keep_alive}).encode()
             request = urllib.request.Request(cfg.embed_ollama_host.rstrip("/") + "/api/embed", data=payload,
                                              headers={"Content-Type": "application/json"})
