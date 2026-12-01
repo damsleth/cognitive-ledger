@@ -54,8 +54,11 @@ there only warns, the triage stays applied.
 `embed_keep_alive` defaults to `30m`. Environment overrides are
 `LEDGER_EMBED_BACKEND`, `LEDGER_EMBED_MODEL`, `LEDGER_EMBED_OLLAMA_HOST`,
 and `LEDGER_EMBED_KEEP_ALIVE`. Ollama reuses the local BGE-M3 index; other
-models need their own index. On connection errors or a missing model, ledger
-warns once and falls back to the configured sentence-transformers model.
+models need their own index. Requests pass `num_ctx`/`num_batch` 8192 with
+`truncate`, the local encoder's window: Ollama otherwise stops at 2048 tokens
+and long notes get vectors that differ from the shared index. On connection
+errors or a missing model, ledger warns once and falls back to the configured
+sentence-transformers model.
 Only use an Ollama host trusted to receive the text being embedded.
 
 **Usage log (opt-in).** `query_log_enabled: true` in `config.yaml` (or `LEDGER_QUERY_LOG=1`) appends one line per `ledger query`, `ledger answer` and web search to `08_indices/query_log.jsonl`: timestamp, source (`cli`, `answer`, `web`), raw query text, scope, mode, top 3 paths, latency. Eval and A/B runs are never logged. `ledger signal seed --from-history` reads this file. Check it before tuning retrieval: it shows which surfaces and modes are used at all.

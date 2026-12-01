@@ -5,7 +5,7 @@
 ### Added
 - `ledger projects for-path` resolves a working directory to its project hub and can print recent decisions.
 - `ledger projects decide` records evidence-backed project decisions and can supersede near-duplicates.
-- Optional Ollama embeddings reuse the local BGE-M3 index and fall back to sentence-transformers when unavailable.
+- Optional Ollama embeddings reuse the local BGE-M3 index and fall back to sentence-transformers when unavailable. Requests use the local encoder's 8192-token window so long notes embed identically.
 - **Usage log:** `query_log_enabled: true` (or `LEDGER_QUERY_LOG=1`) appends one line per `ledger query`, `ledger answer` and web search to `08_indices/query_log.jsonl`, with the calling surface in `source`. It now covers every retrieval mode (the old env-only hook fired in lexical modes only) and no longer records eval or A/B runs. Off by default.
 - `docs/retrieval.md`, `docs/maintenance.md` and `docs/setup.md` hold the reference detail that used to live in AGENTS.md.
 

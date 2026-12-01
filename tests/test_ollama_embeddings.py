@@ -50,6 +50,9 @@ def test_ollama_batch_and_shared_index(server):
     assert [r["input"] for r in server] == [["a", "b"], ["c"]]
     assert server[0]["model"] == "bge-m3"
     assert server[0]["keep_alive"] == "30m"
+    # Full 8192-token window like the local encoder, or long notes drift in the shared index.
+    assert server[0]["truncate"] is True
+    assert server[0]["options"] == {"num_ctx": 8192, "num_batch": 8192}
     assert embeddings.semantic_dir("ledger", "ollama", "BAAI/bge-m3") == embeddings.semantic_dir(
         "ledger", "local", "BAAI/bge-m3")
 

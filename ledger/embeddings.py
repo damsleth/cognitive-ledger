@@ -400,7 +400,11 @@ def _ollama_embed_texts(texts: list[str], model: str, device: str | None, batch_
     try:
         for start in range(0, len(texts), size):
             batch = texts[start:start + size]
-            payload = json.dumps({"model": model.split("/")[-1].lower(), "input": batch,
+            # bge-m3's sentence-transformers window is 8192 tokens; without
+            # num_ctx/num_batch Ollama stops at 2048 and long notes drift from
+            # vectors built by the local backend (they share an index dir).
+            payload = json.dumps({"model": model.split("/")[-1].lower(), "input": batch, "truncate": True,
+                                  "options": {"num_ctx": 8192, "num_batch": 8192},
                                   "keep_alive": cfg.embed_keep_alive}).encode()
             request = urllib.request.Request(cfg.embed_ollama_host.rstrip("/") + "/api/embed", data=payload,
                                              headers={"Content-Type": "application/json"})
