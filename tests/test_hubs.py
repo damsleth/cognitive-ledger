@@ -194,5 +194,53 @@ def test_project_decide_cli_envelope(notes, capsys):
         payload = json.loads(capsys.readouterr().out)
         assert payload["error"]["code"] == "duplicate"
         assert "Use brief text" in payload["error"]["message"]
+        from ledger.maintenance.lint import cmd_lint
+        assert cmd_lint(as_json=True) == 0
+        assert json.loads(capsys.readouterr().out)["errors"] == 0
+    finally:
+        reset_config()
+
+
+def test_project_for_path_prefers_repo_and_limits_decisions(notes, tmp_path):
+    import subprocess
+
+    repo = tmp_path / "example-repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    child = repo / "nested"
+    child.mkdir()
+    path = hubs.create("projects", "acme", "Acme", fields={"repos": ["example-repo"]}, notes_dir=notes)
+    hubs.set_section("projects", "acme", "Decisions", "\n".join(f"- decision {n}" for n in range(20)),
+                     notes_dir=notes)
+    assert hubs.for_path(child, notes) == "acme"
+    decisions = hubs.project_decisions("acme", notes)
+    assert decisions.splitlines() == [f"- decision {n}" for n in range(5, 20)]
+    assert path.exists()
+    assert hubs.for_path(tmp_path / "missing", notes) is None
+    hubs.create("projects", "other", "Other", fields={"repos": ["example-repo"]}, notes_dir=notes)
+    with pytest.raises(ValueError, match="multiple"):
+        hubs.for_path(child, notes)
+
+
+def test_project_for_path_cli(notes, tmp_path, capsys):
+    import argparse
+    import json
+
+    from ledger import hubs_cli
+    from ledger.config import LedgerConfig, reset_config, set_config
+
+    directory = tmp_path / "acme"
+    directory.mkdir()
+    hubs.create("projects", "acme", "Acme", sections={"Decisions": "- Keep it simple"}, notes_dir=notes)
+    set_config(LedgerConfig(ledger_root=notes.parent, ledger_notes_dir=notes))
+    parser = argparse.ArgumentParser()
+    hubs_cli.register(parser.add_subparsers(dest="command", required=True))
+    try:
+        args = parser.parse_args(["projects", "for-path", str(directory), "--decisions", "--json"])
+        assert hubs_cli.handle(args) == 0
+        assert json.loads(capsys.readouterr().out)["decisions"] == "- Keep it simple"
+        args = parser.parse_args(["projects", "for-path", str(tmp_path / "missing")])
+        assert hubs_cli.handle(args) == 3
+        assert capsys.readouterr().out == ""
     finally:
         reset_config()

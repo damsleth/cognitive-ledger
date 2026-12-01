@@ -387,12 +387,53 @@ def decide(slug: str, area: str, evidence: str, decision: str, *, supersede: boo
             log_span = _section_span(body, "Log")
             at = log_span[0] if log_span else len(body)
             body = body[:at].rstrip("\n") + f"\n\n## Decisions\n{content}\n\n" + body[at:]
-        changes: dict[str, Any] = {"updated": _now(), "last_activity": date}
+        changes: dict[str, Any] = {"updated": _now()}
+        if date >= str(fm.get("last_activity", "") or ""):
+            changes["last_activity"] = date
         if agent:
             changes["reviewed"] = False
         return _patch_frontmatter(block, changes), body, line
 
     return path, _mutate(path, root, f"decision: {decision[:80]}", edit)
+
+
+def for_path(directory: Path | str, notes_dir: Path | None = None) -> str | None:
+    directory = Path(directory).expanduser().resolve()
+    if not directory.is_dir():
+        return None
+    try:
+        result = subprocess.run(["git", "-C", str(directory), "rev-parse", "--show-toplevel"],
+                                capture_output=True, text=True, timeout=2)
+        root = Path(result.stdout.strip()) if result.returncode == 0 else directory
+    except (OSError, subprocess.SubprocessError):
+        root = directory
+    name = root.name.casefold()
+    matches = []
+    for hub in list_hubs("projects", notes_dir):
+        fm, _ = _read(Path(hub["path"]))
+        repos = fm.get("repos") or []
+        if not isinstance(repos, list):
+            repos = [repos]
+        repos = [fm.get("repo"), *repos]
+        for repo in repos:
+            if not isinstance(repo, str) or not repo.strip():
+                continue
+            repo_name = repo.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git").casefold()
+            if repo_name == name:
+                matches.append(hub["slug"])
+                break
+    if len(matches) > 1:
+        raise ValueError(f"multiple project hubs match {name!r}: {', '.join(matches)}")
+    return matches[0] if matches else resolve("projects", root.name, notes_dir)
+
+
+def project_decisions(slug: str, notes_dir: Path | None = None) -> str:
+    _, body = _read(hub_path("projects", slug, notes_dir))
+    span = _section_span(body, "Decisions")
+    if span is None:
+        return ""
+    lines = [line for line in body[span[1]:span[2]].splitlines() if line.strip()]
+    return "\n".join(lines[-15:])
 
 
 def unreviewed(notes_dir: Path | None = None) -> list[dict[str, Any]]:

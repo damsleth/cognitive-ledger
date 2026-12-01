@@ -40,7 +40,7 @@ types:
     prefix: "project__"
     folder: "notes/07_projects"
     description: "Hub for one multi-week effort: Goal, State, Decisions, append-only Log (ledger projects)"
-    extra_fields: [status, profile, repos, ado, people, last_activity, reviewed]
+    extra_fields: [status, profile, repo, repos, ado, people, last_activity, reviewed]
   person:
     prefix: "person__"
     folder: "notes/10_people"

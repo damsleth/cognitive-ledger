@@ -420,7 +420,7 @@ def _generate_semantic_index() -> None:
     # Honor the configured embedding backend/model. Hardcoding a model here
     # meant `sheep index` rebuilt (and re-registered) the default model on every
     # run, resurrecting it after `embed clean` and ignoring config.embed_model.
-    from ledger.embeddings import configured_model_for_backend, sanitize_model_key
+    from ledger.embeddings import configured_model_for_backend, semantic_dir
 
     config = get_config()
     backend = str(config.embed_backend or "local").strip() or "local"
@@ -438,8 +438,7 @@ def _generate_semantic_index() -> None:
     ]
     code, output = _run_subprocess(cmd, required=False)
     if code == 0:
-        model_key = f"{backend}__{sanitize_model_key(model)}"
-        print(f"  -> {_relative(config.semantic_root / 'ledger' / model_key)}/{{index.json,vectors.npy}}")
+        print(f"  -> {_relative(semantic_dir('ledger', backend, model))}/{{index.json,vectors.npy}}")
         print(f"  -> notes/{INDICES_SUBDIR}/semantic_manifest.json")
         return
 

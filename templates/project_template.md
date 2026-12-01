@@ -16,6 +16,7 @@ last_activity:
 <!--
 Template: project (07_projects/project__<slug>.md). One note per multi-week effort.
 - status: active | paused | done.  profile: owa-piggy alias (work, client, volunteer).
+- repos: optional repository names or paths; repo: may be used for one repository.
 - ## State is rewritten by `ledger projects refresh`; ## Log is append-only
   (`- YYYY-MM-DD line`, `(agent)` after the date for agent-written lines).
 - Other notes point here with `projects: [<slug>]`; `ledger projects show` lists them.

@@ -60,6 +60,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             p.add_argument("--agent", action="store_true")
             p.add_argument("--json", action="store_true")
             p.add_argument("decision")
+            p = sub.add_parser("for-path", help="find the project hub for a directory")
+            p.add_argument("dir")
+            p.add_argument("--decisions", action="store_true")
+            p.add_argument("--json", action="store_true")
     parser = subparsers.add_parser("unreviewed", help="list or accept agent-written content")
     parser.add_argument("--accept", nargs="+", metavar="PATH", help="mark these notes reviewed")
     parser.add_argument("--json", action="store_true")
@@ -117,6 +121,23 @@ def handle(args: argparse.Namespace) -> int:
             return 1
         _emit(args, action_envelope(command="projects decide", ok=True,
                                     stats={"path": str(path), "decision": line}), line)
+    elif cmd == "for-path":
+        try:
+            slug = hubs.for_path(args.dir)
+        except ValueError as exc:
+            _emit(args, {"ok": False, "error": str(exc)}, f"error: {exc}")
+            return 1
+        if slug is None:
+            if args.json:
+                _emit(args, {"ok": False, "error": "not found"}, "")
+            return 3
+        path = hubs.hub_path("projects", slug)
+        if args.decisions:
+            text = hubs.project_decisions(slug)
+            _emit(args, {"slug": slug, "path": str(path), "decisions": text}, text)
+        else:
+            doc = hubs.show("projects", slug)
+            _emit(args, doc, doc["text"].rstrip())
     elif cmd == "resolve":
         slug = hubs.resolve(kind, args.name)
         print(slug or "")

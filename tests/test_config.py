@@ -30,10 +30,17 @@ class _LedgerEnvIsolation:
             for k, v in os.environ.items()
             if k.startswith("LEDGER_") or k == "XDG_CONFIG_HOME"
         }
-        # These tests assert what the config file resolves to; an ambient
-        # LEDGER_NOTES_DIR would override it and the assertions would read
-        # the override instead.
-        os.environ.pop("LEDGER_NOTES_DIR", None)
+        for key in [k for k in os.environ if k.startswith("LEDGER_")]:
+            del os.environ[key]
+        self._temp = tempfile.TemporaryDirectory()
+        self._write_default_config()
+
+    def _write_default_config(self):
+        root = Path(self._temp.name)
+        config_dir = root / "xdg" / "ledger"
+        config_dir.mkdir(parents=True)
+        (config_dir / "config.yaml").write_text(f"ledger_root: {root / 'ledger'}\n", encoding="utf-8")
+        os.environ["XDG_CONFIG_HOME"] = str(root / "xdg")
 
     def tearDown(self):
         reset_config()
@@ -41,6 +48,7 @@ class _LedgerEnvIsolation:
             del os.environ[key]
         os.environ.pop("XDG_CONFIG_HOME", None)
         os.environ.update(self._orig_env)
+        self._temp.cleanup()
 
 
 class TestLedgerConfig(_LedgerEnvIsolation, unittest.TestCase):
@@ -65,6 +73,15 @@ class TestLedgerConfig(_LedgerEnvIsolation, unittest.TestCase):
         self.assertEqual(config.retrieval_mode, "semantic_hybrid")
         self.assertEqual(config.embed_backend, "local")
         self.assertIsNone(config.embed_model)
+
+    def test_ollama_embedding_env_overrides(self):
+        os.environ["LEDGER_EMBED_BACKEND"] = "ollama"
+        os.environ["LEDGER_EMBED_OLLAMA_HOST"] = "http://example.test:11434"
+        os.environ["LEDGER_EMBED_KEEP_ALIVE"] = "45m"
+        config = LedgerConfig.from_env()
+        self.assertEqual(config.embed_backend, "ollama")
+        self.assertEqual(config.embed_ollama_host, "http://example.test:11434")
+        self.assertEqual(config.embed_keep_alive, "45m")
 
     def test_score_weights_sum_to_one(self):
         """Test that lexical score weights sum to approximately 1.0."""

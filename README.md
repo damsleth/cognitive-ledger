@@ -161,6 +161,12 @@ area are refused (exit 1) with the existing line; `--supersede` marks it as
 superseded and appends the new decision. Use `--agent` for agent-written
 decisions and `--json` for an action envelope. Success exits 0.
 
+`ledger projects for-path <dir> [--decisions] [--json]` finds the project for a
+working directory using the Git root basename against project `repo:` or
+`repos:` frontmatter, then the project name or alias. With `--decisions`, it
+prints only the newest 15 nonblank decision lines. It exits 0 on success, 3 if
+not found, and 1 if multiple hubs claim the repository.
+
 ## Indexing and Retrieval
 
 ### Build indices

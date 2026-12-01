@@ -180,6 +180,17 @@ def test_generate_semantic_index_falls_back_to_backend_default(tmp_path, monkeyp
     assert cmd[cmd.index("--model") + 1] == default_model_for_backend("local")
 
 
+def test_generate_semantic_index_reports_shared_ollama_path(tmp_path, monkeypatch, capsys):
+    config = LedgerConfig(ledger_root=tmp_path, embed_backend="ollama", embed_model="BAAI/bge-m3")
+    set_config(config)
+    monkeypatch.setattr(index, "_run_subprocess", lambda command, required=True: (0, ""))
+    try:
+        maintenance._generate_semantic_index()
+        assert "local__BAAI__bge-m3" in capsys.readouterr().out
+    finally:
+        reset_config()
+
+
 def test_sync_reports_missing_state(tmp_path, capsys):
     _make_temp_config(tmp_path)
     try:
