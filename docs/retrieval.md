@@ -56,10 +56,11 @@ there only warns, the triage stays applied.
 and `LEDGER_EMBED_KEEP_ALIVE`. Ollama reuses the local BGE-M3 index; other
 models need their own index. Requests pass `num_ctx`/`num_batch` 8192 with
 `truncate`, the local encoder's window: Ollama otherwise stops at 2048 tokens
-and long notes get vectors that differ from the shared index. Batches of
-short texts (queries, up to 1000 characters) use 512 instead, the window yaams
-uses: Ollama reloads the model on every `num_ctx` change, and 8192 holds about
-1 GB against 0.6 GB. On connection
+and long notes get vectors that differ from the shared index. A call whose
+texts are all short (queries, up to 500 characters) uses 512 instead, the
+window yaams uses: Ollama reloads the model on every `num_ctx` change, and 8192
+holds about 1 GB against 0.6 GB. The window is picked once per call, so an
+index build never reloads between batches. On connection
 errors or a missing model, ledger warns once and falls back to the configured
 sentence-transformers model.
 Only use an Ollama host trusted to receive the text being embedded.

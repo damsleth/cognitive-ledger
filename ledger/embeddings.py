@@ -396,17 +396,18 @@ def _ollama_embed_texts(texts: list[str], model: str, device: str | None, batch_
         return _local_embed_texts(texts, model, device=device, batch_size=batch_size)
     cfg = get_config()
     size = batch_size or cfg.embed_batch_size
+    # bge-m3's sentence-transformers window is 8192 tokens; without
+    # num_ctx/num_batch Ollama stops at 2048 and long notes drift from vectors
+    # built by the local backend (they share an index dir). Short calls
+    # (queries) use 512, the window yaams queries with: Ollama reloads the model
+    # whenever num_ctx changes, and 8192 holds ~1 GB instead of ~0.6 GB. Chosen
+    # once per call so an index build never flips it between batches; 500 chars
+    # stays under 512 tokens even for dense text (URLs, hex, emoji).
+    window = 512 if max(len(t) for t in texts) <= 500 else 8192
     batches = []
     try:
         for start in range(0, len(texts), size):
             batch = texts[start:start + size]
-            # bge-m3's sentence-transformers window is 8192 tokens; without
-            # num_ctx/num_batch Ollama stops at 2048 and long notes drift from
-            # vectors built by the local backend (they share an index dir).
-            # Short batches (queries) use 512, the window yaams queries with:
-            # Ollama reloads the model whenever num_ctx changes, and 8192 holds
-            # ~1 GB instead of ~0.6 GB. 1000 chars stays under 512 tokens.
-            window = 512 if max(len(t) for t in batch) <= 1000 else 8192
             payload = json.dumps({"model": model.split("/")[-1].lower(), "input": batch, "truncate": True,
                                   "options": {"num_ctx": window, "num_batch": window},
                                   "keep_alive": cfg.embed_keep_alive}).encode()

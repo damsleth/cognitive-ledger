@@ -51,11 +51,13 @@ def test_ollama_batch_and_shared_index(server):
     assert server[0]["model"] == "bge-m3"
     assert server[0]["keep_alive"] == "30m"
     assert server[0]["truncate"] is True
-    # Short batches share yaams' 512 window (Ollama reloads on a num_ctx change);
-    # long text gets the local encoder's full 8192, or it drifts in the shared index.
+    # Short calls share yaams' 512 window (Ollama reloads on a num_ctx change);
+    # a call with any long text gets the local encoder's full 8192 for every
+    # batch, or the model reloads mid-build and long notes drift.
     assert server[0]["options"] == {"num_ctx": 512, "num_batch": 512}
-    embeddings.embed_texts(["x" * 1001], "ollama", "BAAI/bge-m3")
-    assert server[-1]["options"] == {"num_ctx": 8192, "num_batch": 8192}
+    server.clear()
+    embeddings.embed_texts(["short", "x" * 501, "y"], "ollama", "BAAI/bge-m3", batch_size=1)
+    assert [r["options"]["num_ctx"] for r in server] == [8192, 8192, 8192]
     assert embeddings.semantic_dir("ledger", "ollama", "BAAI/bge-m3") == embeddings.semantic_dir(
         "ledger", "local", "BAAI/bge-m3")
 
