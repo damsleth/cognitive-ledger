@@ -279,6 +279,8 @@ def _apply_env_overrides(config: "LedgerConfig") -> "LedgerConfig":
         "LEDGER_EMBED_BACKEND": "embed_backend",
         "LEDGER_EMBED_MODEL": "embed_model",
         "LEDGER_EMBED_DEVICE": "embed_device",
+        "LEDGER_EMBED_OLLAMA_HOST": "embed_ollama_host",
+        "LEDGER_EMBED_KEEP_ALIVE": "embed_keep_alive",
         "LEDGER_CONTRADICTION_MODEL": "contradiction_model",
         "LEDGER_FUSION": "fusion",
         "LEDGER_JUDGE_BACKEND": "judge_backend",
@@ -736,7 +738,7 @@ class LedgerConfig:
     semantic_rerank runs semantic_hybrid then re-orders the top-N with a
     cross-encoder; trades 50-200ms latency for top-1 precision."""
 
-    embed_backends: tuple[str, ...] = ("local", "openai")
+    embed_backends: tuple[str, ...] = ("local", "openai", "ollama")
     """Available embedding backends."""
 
     retrieval_mode: str = "semantic_hybrid"
@@ -747,6 +749,9 @@ class LedgerConfig:
 
     embed_model: str | None = None
     """Optional default embedding model override for semantic_hybrid mode."""
+
+    embed_ollama_host: str = "http://localhost:11434"
+    embed_keep_alive: str = "30m"
 
     ab_objective_weights: dict[str, float] = field(
         default_factory=lambda: {"mrr": 0.6, "hitk": 0.4}

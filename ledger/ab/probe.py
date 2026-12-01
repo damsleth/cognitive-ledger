@@ -10,7 +10,7 @@ from .corpus import InvalidSetupError
 from .metrics import summarize_latency
 
 
-EMBED_BACKENDS = ("local", "openai")
+EMBED_BACKENDS = ("local", "openai", "ollama")
 
 
 def resolve_embed_backend(embed_backend: str | None) -> str:

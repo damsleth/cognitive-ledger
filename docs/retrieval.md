@@ -48,6 +48,16 @@ there only warns, the triage stays applied.
 
 **Model loading is cache-first.** The local encoder loads from the Hugging Face cache with the Hub switched off for that attempt, and goes online only when the model is not cached. An online load costs several seconds of Hub requests per CLI call even when nothing needs downloading, and `local_files_only=True` alone still leaves some of them (transformers asks whether a `.bin` checkpoint has a safetensors conversion). Set `LEDGER_EMBEDDINGS_OFFLINE` (`1`, `true`, `yes`, `on`) to forbid the Hub fallback entirely, for air-gapped machines or to rule out a download during `ledger embed build`.
 
+**Warm Ollama embeddings.** Set `embed_backend: ollama` and
+`embed_model: BAAI/bge-m3` after `ollama pull bge-m3`. The host is
+`embed_ollama_host` (default `http://localhost:11434`), and
+`embed_keep_alive` defaults to `30m`. Environment overrides are
+`LEDGER_EMBED_BACKEND`, `LEDGER_EMBED_MODEL`, `LEDGER_EMBED_OLLAMA_HOST`,
+and `LEDGER_EMBED_KEEP_ALIVE`. Ollama reuses the local BGE-M3 index; other
+models need their own index. On connection errors or a missing model, ledger
+warns once and falls back to the configured sentence-transformers model.
+Only use an Ollama host trusted to receive the text being embedded.
+
 **Usage log (opt-in).** `query_log_enabled: true` in `config.yaml` (or `LEDGER_QUERY_LOG=1`) appends one line per `ledger query`, `ledger answer` and web search to `08_indices/query_log.jsonl`: timestamp, source (`cli`, `answer`, `web`), raw query text, scope, mode, top 3 paths, latency. Eval and A/B runs are never logged. `ledger signal seed --from-history` reads this file. Check it before tuning retrieval: it shows which surfaces and modes are used at all.
 
 ## Bitemporal validity

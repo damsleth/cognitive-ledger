@@ -69,6 +69,7 @@ without the owner's explicit consent.
 | Service | Current use | Trust level |
 |---------|------------|-------------|
 | `sentence-transformers` (local) | Embedding generation | Fully local; no data leaves the machine |
+| Ollama embeddings | Query and indexed text sent to `embed_ollama_host` | Local by default; a remote host receives the text |
 | LLM judge (`claude -p` or subprocess) | Signal seeding, retrieval eval | Queries + note snippets sent; no full note bodies without consent |
 | GitHub Actions | CI, release workflow | Test corpus only (fixtures); no live notes |
 

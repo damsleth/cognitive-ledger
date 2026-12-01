@@ -18,6 +18,10 @@ first_run: true
 # retrieval_mode: semantic_hybrid
 # embed_backend: local
 # embed_model: TaylorAI/bge-micro-v2
+# embed_backend: ollama
+# embed_model: BAAI/bge-m3
+# embed_ollama_host: http://localhost:11434
+# embed_keep_alive: 30m
 
 # Scoring weights (must sum to ~1.0)
 # score_weight_bm25: 0.30

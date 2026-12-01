@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import urllib.error
 import urllib.request
 from collections import OrderedDict
@@ -33,11 +34,12 @@ from ledger.io import append_timeline_entry as append_timeline_entry_safe
 from ledger.parsing import extract_title, parse_frontmatter_text, strip_private_tags
 from ledger.text import sha1_text
 
-SUPPORTED_BACKENDS = ("local", "openai")
+SUPPORTED_BACKENDS = ("local", "openai", "ollama")
 SUPPORTED_TARGETS = ("ledger", "source", "both")
 
 DEFAULT_LOCAL_MODEL = "TaylorAI/bge-micro-v2"
 DEFAULT_OPENAI_MODEL = "text-embedding-3-small"
+DEFAULT_OLLAMA_MODEL = "BAAI/bge-m3"
 
 LEDGER_EMBED_NOTE_TYPES = {
     **{layout.logical_dir.as_posix(): layout.label for layout in CONTENT_NOTE_LAYOUTS},
@@ -60,6 +62,7 @@ INDEX_ITEM_FIELDS = (
 )
 
 _LOCAL_ENCODER_CACHE: dict[str, Any] = {}
+_OLLAMA_UNAVAILABLE = False
 # Cache key now includes the text template so a query template change
 # invalidates cached query vectors.
 _QUERY_VECTOR_CACHE: OrderedDict[tuple[str, str, str, str], np.ndarray] = OrderedDict()
@@ -108,6 +111,8 @@ def default_model_for_backend(backend: str) -> str:
     backend = str(backend or "").strip().lower()
     if backend == "local":
         return DEFAULT_LOCAL_MODEL
+    if backend == "ollama":
+        return DEFAULT_OLLAMA_MODEL
     if backend == "openai":
         return DEFAULT_OPENAI_MODEL
     raise ValueError(f"Unsupported embedding backend: {backend}")
@@ -152,6 +157,8 @@ def corpus_root_for_target(target: str, source_root: Path | None = None) -> Path
 
 
 def semantic_dir(target: str, backend: str, model: str) -> Path:
+    if backend == "ollama" and model == DEFAULT_OLLAMA_MODEL:
+        backend = "local"
     return get_config().semantic_root / target / f"{backend}__{sanitize_model_key(model)}"
 
 
@@ -383,6 +390,32 @@ def _local_embed_texts(
     return array
 
 
+def _ollama_embed_texts(texts: list[str], model: str, device: str | None, batch_size: int | None) -> np.ndarray:
+    global _OLLAMA_UNAVAILABLE
+    if _OLLAMA_UNAVAILABLE:
+        return _local_embed_texts(texts, model, device=device, batch_size=batch_size)
+    cfg = get_config()
+    size = batch_size or cfg.embed_batch_size
+    batches = []
+    try:
+        for start in range(0, len(texts), size):
+            batch = texts[start:start + size]
+            payload = json.dumps({"model": model.split("/")[-1].lower(), "input": batch,
+                                  "keep_alive": cfg.embed_keep_alive}).encode()
+            request = urllib.request.Request(cfg.embed_ollama_host.rstrip("/") + "/api/embed", data=payload,
+                                             headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                vectors = np.asarray(json.load(response)["embeddings"], dtype=np.float32)
+            if vectors.ndim != 2 or vectors.shape[0] != len(batch):
+                raise ValueError("Invalid Ollama embedding response shape")
+            batches.append(_normalize_rows(vectors))
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        print(f"Ollama embeddings unavailable ({exc}); falling back to sentence-transformers", file=sys.stderr)
+        _OLLAMA_UNAVAILABLE = True
+        return _local_embed_texts(texts, model, device=device, batch_size=batch_size)
+    return np.concatenate(batches, axis=0)
+
+
 def _openai_embed_texts(texts: list[str], model: str) -> np.ndarray:
     api_key = ensure_openai_api_key()
     url = os.getenv("OPENAI_EMBEDDINGS_URL", "https://api.openai.com/v1/embeddings").strip()
@@ -431,6 +464,8 @@ def embed_texts(
         return np.zeros((0, 0), dtype=np.float32)
     if backend == "local":
         return _local_embed_texts(texts, model, device=device, batch_size=batch_size)
+    if backend == "ollama":
+        return _ollama_embed_texts(texts, model, device, batch_size)
     if backend == "openai":
         return _openai_embed_texts(texts, model)
     raise ValueError(f"Unsupported embedding backend: {backend}")
