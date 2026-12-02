@@ -175,6 +175,21 @@ class AddNoteTests(unittest.TestCase):
             add_note(body="Bad sphere.", note_type="fact", sphere="nowhere")
         add_note(body="Inbox is fine.", note_type="fact")
 
+    def test_repo_from_cwd_skipped_inside_the_notes_repo(self):
+        def repo(path):
+            path.mkdir(exist_ok=True)
+            subprocess.run(["git", "init", "-q", str(path)], check=True)
+            subprocess.run(["git", "-C", str(path), "remote", "add", "origin", "git@github.com:example/x.git"], check=True)
+
+        root = Path(self._tmp.name)
+        repo(root)  # the repo holding notes/ (like a notes vault)
+        inside = add_note(body="Filed from the notes repo.", note_type="fact", cwd=root / "notes")
+        self.assertNotIn("repos:", inside.path.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as other:
+            repo(Path(other))
+            outside = add_note(body="Filed from a code repo.", note_type="fact", cwd=other)
+        self.assertIn("repos: [example/x]", outside.path.read_text(encoding="utf-8"))
+
     def test_body_gets_h1_prepended_if_missing(self):
         result = add_note(body="A statement without a heading.", note_type="fact")
         text = result.path.read_text(encoding="utf-8")

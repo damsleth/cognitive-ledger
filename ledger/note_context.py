@@ -124,6 +124,30 @@ def resolve_refs(kind: str, refs: Any, notes_dir: Path) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _in_notes_tree(cwd: Path | str, config: LedgerConfig) -> bool:
+    """True when ``cwd``'s repo holds the notes themselves (ledger or source notes).
+
+    Notes filed from there are about something else, so that repo is not context.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    root = Path(proc.stdout.strip()).resolve()
+    for notes in (config.ledger_notes_dir, config.source_notes_dir):
+        if not notes:
+            continue
+        notes = Path(notes).expanduser().resolve()
+        if notes == root or root in notes.parents or notes in root.parents:
+            return True
+    return False
+
+
 def derive_context(
     *,
     sphere: str | None = None,
@@ -156,7 +180,7 @@ def derive_context(
         if found:
             project_slugs.append(found)
     repo_list = as_list(list(repos))
-    if cwd and not project_slugs and not repo_list:
+    if cwd and not project_slugs and not repo_list and not _in_notes_tree(cwd, cfg):
         repo = git_repo(cwd)
         if repo:
             repo_list.append(repo)
