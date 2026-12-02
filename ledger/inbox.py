@@ -935,7 +935,8 @@ def _apply_context_edits(
     A sphere set here also sets ``scope`` from the registry, since the inbox
     default scope was only a placeholder until the sphere was known.
     """
-    edits = {k: v for k, v in (edits or {}).items() if v not in (None, "", [])}
+    # Keep [] (the user cleared the list); drop only absent values.
+    edits = {k: v for k, v in (edits or {}).items() if v not in (None, "")}
     if not edits:
         return candidate.context
     from ledger.hubs import _patch_frontmatter, _split
@@ -1000,6 +1001,7 @@ def apply_actions(
                     summary["failed"] += 1
                     summary["errors"].append(f"#{action.row}: {candidate.filename} has no sphere, left in inbox")
                     continue
+                original = candidate.path.read_text(encoding="utf-8")
                 target = promote(candidate.path, target_type, notes_dir=nd)
                 if not _validate_promoted(target):
                     # Move it back to the original inbox subdirectory (preserves
@@ -1011,6 +1013,8 @@ def apply_actions(
                         restored = restore_dir / f"{candidate.path.stem}_{counter}.md"
                         counter += 1
                     shutil.move(str(target), str(restored))
+                    # promote() reshapes type fields; put back what the writer wrote.
+                    safe_write_text(restored, original)
                     summary["failed"] += 1
                     summary["errors"].append(
                         f"#{action.row}: {candidate.filename} failed validation, left in inbox"

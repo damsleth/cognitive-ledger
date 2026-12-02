@@ -230,3 +230,30 @@ def test_git_repo_names_github_and_azure_devops_remotes(tmp_path, url, expected)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "remote", "add", "origin", url], check=True)
     assert git_repo(tmp_path) == expected
+
+
+def test_failed_promotion_restores_original_loop(notes_dir, monkeypatch):
+    import ledger.inbox as inbox
+    from ledger.inbox import TriageAction, apply_actions
+
+    src = notes_dir / "00_inbox" / "loop__decide_rule_5.md"
+    original = _LOOP.replace("status: open", "status: closed").replace("Define the next concrete action.", "Book a slot")
+    src.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(inbox, "_validate_promoted", lambda p: False)
+    cands = load_candidates_for_triage(notes_dir)
+    row = next(i for i, c in enumerate(cands) if c.filename == src.name)
+    summary = apply_actions(cands, [TriageAction(row=row + 1, action="accept", target_type="facts")], notes_dir=notes_dir)
+    assert summary["failed"] == 1
+    assert src.read_text(encoding="utf-8") == original
+
+
+def test_clearing_people_in_triage_persists(notes_dir):
+    from ledger.inbox import TriageAction, apply_actions
+
+    note = notes_dir / "00_inbox" / "fact__0.md"
+    note.write_text(note.read_text(encoding="utf-8").replace("lang: en\n", "lang: en\npeople: [ola-nordmann]\n"), encoding="utf-8")
+    cands = load_candidates_for_triage(notes_dir)
+    row = next(i for i, c in enumerate(cands) if c.filename == "fact__0.md")
+    apply_actions(cands, [TriageAction(row=row + 1, action="accept", context={"people": []})], notes_dir=notes_dir)
+    text = next((notes_dir / "02_facts").glob("fact__*.md")).read_text(encoding="utf-8")
+    assert "ola-nordmann" not in text

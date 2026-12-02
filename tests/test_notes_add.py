@@ -146,6 +146,12 @@ class AddNoteTests(unittest.TestCase):
         self.assertIn("- [ ] Book a maintenance slot", text)
         self.assertNotIn("Define the next concrete action", text)
 
+    def test_next_action_replaces_template_already_in_the_body(self):
+        body = "Reinstall the agent.\n\n## Next action\n\n- [ ] Define the next concrete action."
+        text = add_note(body=body, note_type="loop", next_action="Book a slot").path.read_text(encoding="utf-8")
+        self.assertIn("- [ ] Book a slot", text)
+        self.assertNotIn("Define the next concrete action", text)
+
     def test_long_first_line_title_cuts_on_word_boundary(self):
         body = "Decide whether to split the widget cache (reads and writes share one lock) before the release"
         result = add_note(body=body, note_type="loop")

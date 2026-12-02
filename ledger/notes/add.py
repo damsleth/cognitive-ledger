@@ -173,11 +173,13 @@ def _build_body(
     out.append(f"# {title}")
     out.append("")
   out.append(body)
+  action = (next_action or "").strip()
   if ensure_next_action and not re.search(
     r"^##\s+Next action\s*$", body, re.MULTILINE | re.IGNORECASE
   ):
-    action = (next_action or "").strip() or NEXT_ACTION_PLACEHOLDER
-    out.extend(["", "## Next action", "", f"- [ ] {action}"])
+    out.extend(["", "## Next action", "", f"- [ ] {action or NEXT_ACTION_PLACEHOLDER}"])
+  elif ensure_next_action and action and NEXT_ACTION_PLACEHOLDER in body:
+    out[-1] = body.replace(NEXT_ACTION_PLACEHOLDER, action)
   link_list = [link for link in links if link and link.strip()]
   if link_list:
     out.append("")

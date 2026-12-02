@@ -101,3 +101,23 @@ def test_filter_by_context_resolves_aliases_and_hub_names(notes_dir):
     assert filter_by_context(paths, sphere="cso", notes_dir=notes_dir) == {str(hit)}
     assert filter_by_context(paths, person="Kari", project="Widget", notes_dir=notes_dir) == {str(hit)}
     assert filter_by_context(paths, person="Ola Nordmann", notes_dir=notes_dir) == set()
+
+
+def test_block_list_frontmatter_is_skipped_not_corrupted(notes_dir):
+    path = _write(notes_dir, "fact__block.md", "widget", "Kari Nordmann ships Widget.")
+    text = path.read_text(encoding="utf-8").replace("lang: en\n", "lang: en\nprojects:\n- other\n")
+    path.write_text(text, encoding="utf-8")
+    result = run(apply=True, notes_dir=notes_dir)
+    assert path.read_text(encoding="utf-8") == text
+    assert any("fact__block.md" in s for s in result["skipped"])
+
+
+def test_private_hub_title_never_reaches_llm(notes_dir):
+    hub = notes_dir / "07_projects" / "project__secret.md"
+    hubs.create("projects", "secret", "placeholder", notes_dir=notes_dir)
+    text = hub.read_text(encoding="utf-8").replace("# placeholder", "<private>\n# Hidden Codename\n</private>")
+    hub.write_text(text, encoding="utf-8")
+    _write(notes_dir, "fact__vague2.md", "misc", "Something vague.")
+    prompts = []
+    run(llm=True, notes_dir=notes_dir, llm_call=lambda p: prompts.append(p) or {"notes": []})
+    assert prompts and "Hidden Codename" not in prompts[0]

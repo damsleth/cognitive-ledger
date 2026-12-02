@@ -64,8 +64,10 @@ def _hub_keys(kind: str, nd: Path, config: LedgerConfig) -> tuple[dict[str, str]
     titles: dict[str, str] = {}
     spheres: dict[str, str] = {}
     for hub in hubs.list_hubs(kind, nd):
-        fm, _ = hubs._read(Path(hub["path"]))
+        fm, body = hubs._read(Path(hub["path"]))
         slug = hub["slug"]
+        # Titles feed the LLM prompt: take them from the body without private sections.
+        hub["title"] = hubs._title(strip_private_tags(body), slug)
         titles[slug] = hub["title"]
         for key in (slug, slug.replace("_", " "), slug.replace("_", "-"), slug.replace("-", " "),
                     hub["title"], hub["entity"], *as_list(fm.get("aliases"))):
@@ -311,14 +313,19 @@ def run(
     added: Counter[str] = Counter()
     after: Counter[str] = Counter()
     touched = 0
+    skipped: list[str] = []
     for prop in proposals:
         fields = _accepted(prop, min_confidence)
         added.update(fields.keys())
         after.update(f for f in tracked if parsed[prop.rel][0].get(f) or f in fields)
         if fields:
-            touched += 1
             if apply:
-                apply_fields(prop.path, fields)
+                try:
+                    apply_fields(prop.path, fields)
+                except ValueError as exc:  # multi-line YAML value: leave the note alone
+                    skipped.append(f"{prop.rel}: {exc}")
+                    continue
+            touched += 1
     if apply and touched:
         from ledger.embeddings import append_timeline_entry
 
@@ -336,6 +343,7 @@ def run(
         "touched": touched,
         "coverage": {f: {"before": before[f], "after": after[f], "of": total} for f in tracked},
         "scope_fixes": added["scope"],
+        "skipped": skipped,
         "unresolved_people": sorted(Counter(n for p in proposals for n in p.unresolved_people).items()),
         "proposals": [
             {
@@ -373,6 +381,8 @@ def cmd_migrate_context(
     if result["unresolved_people"]:
         names = ", ".join(f"{n} ({c})" for n, c in result["unresolved_people"][:20])
         print(f"people with no hub (consider `ledger people add`): {names}")
+    for line in result["skipped"]:
+        print(f"skipped (edit by hand): {line}")
     if not report:
         print("Per-note proposals: --report <file.json> or --json")
     return 0

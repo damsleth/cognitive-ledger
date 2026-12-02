@@ -95,7 +95,8 @@ def _patch_frontmatter(block: str, set_fields: dict[str, Any], drop: tuple[str, 
     for key, value in set_fields.items():
         line = serialize_frontmatter({key: value}).splitlines()[1]
         pattern = rf"^{re.escape(key)}:.*$"
-        existing = re.search(rf"^{re.escape(key)}:(.*)\r?\n([ \t]+\S)?", block, re.M)
+        # A following indented line, or a "- item" line (block list), continues the value.
+        existing = re.search(rf"^{re.escape(key)}:(.*)\r?\n([ \t]+\S|-[ \t])?", block, re.M)
         if existing and (existing.group(1).strip() in ("|", ">", "|-", ">-", "|+", ">+") or existing.group(2)):
             raise ValueError(f"frontmatter '{key}' spans several lines; edit it by hand")
         if re.search(pattern, block, re.M):

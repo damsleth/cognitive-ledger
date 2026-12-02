@@ -286,9 +286,11 @@ def handle_query_command(args):
     payload = rank_query(
         query=validated_query,
         scope=validated_scope,
-        # Context filters drop results after ranking, so rank a wider pool;
+        # Context filters drop results after ranking, so rank the whole pool;
         # survivors keep their relative order.
-        limit=max(validated_limit * 20, 200) if context_filters else validated_limit,
+        # shortcut: semantic_rerank still caps its output at rerank_output_k before
+        # the filter; move filters into candidate generation if that mode is used.
+        limit=100_000 if context_filters else validated_limit,
         aliases_path=get_config().aliases_path,
         retrieval_mode=_retrieval_mode,
         embed_backend=args.embed_backend,
