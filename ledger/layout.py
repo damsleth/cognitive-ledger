@@ -29,6 +29,9 @@ REJECTED_CANDIDATES_FILENAME = "rejected_candidates.jsonl"
 NOTE_INDEX_FILENAME = "note_index.json"
 PATTERNS_JSON_FILENAME = "patterns.json"
 PATTERNS_MD_FILENAME = "patterns.md"
+# Checkbox text `ledger notes add` writes when a loop has no real next action;
+# lint flags it and promote() keeps it out of non-loop notes.
+NEXT_ACTION_PLACEHOLDER = "Define the next concrete action."
 
 
 @dataclass(frozen=True)

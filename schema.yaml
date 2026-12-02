@@ -78,7 +78,7 @@ frontmatter:
   # and the upstream artifact. Tolerated by lint; documented here so they
   # are first-class rather than incidental.
   optional:
-    via:         # ingest channel: claude-memory | obsidian | yaams | manual
+    via:         # ingest channel: claude-memory | obsidian | yaams | manual | nudge
     origin:      # locator for the upstream artifact (file path / URI)
     external_id: # stable upstream key, e.g. "<project>/<name>" — enables
                  # idempotent re-import (match-and-update, not duplicate)
@@ -86,6 +86,19 @@ frontmatter:
                  # Distinct from `source` (who) and `via` (channel): this answers
                  # "how trustworthy is the act that created this note". Absent =
                  # derived from source/via at score time; lints clean either way.
+
+  # Context: which part of life, project and people a note belongs to
+  # (ledger/note_context.py). A note links to entities; the entities carry the
+  # attributes, so customer / repo / scope are derived, not copied.
+  context:
+    sphere:   # one slug from the `spheres:` registry in the user config
+              # (~/.config/ledger/config.yaml). With a registry: unknown = error,
+              # missing = warning on typed notes; triage refuses to accept without one.
+    projects: # list of project hub slugs (07_projects/project__<slug>.md)
+    people:   # list of person hub slugs; a name with no hub stays as written
+              # and lints as an unresolved_person warning
+    orgs:     # list of org slugs, only when no sphere/project gives the org
+    repos:    # list of owner/name, only when no linked project hub lists it
 
   # Valid-time (bitemporal) fields — when the fact was true in the world.
   # Distinct from transaction time (created/updated = when it was recorded).

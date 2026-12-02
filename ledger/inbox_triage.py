@@ -36,8 +36,8 @@ from ledger.inbox import (
     TriageAction,
     apply_actions,
     load_candidates_for_triage,
-    triage_suggestions,
 )
+from ledger.note_context import as_list, resolve_refs, sphere_slugs
 from ledger.validation import validate_note_type
 
 # ---------------------------------------------------------------------------
@@ -357,15 +357,8 @@ _BANNER = (
 )
 
 
-def _suggested_types(candidates: list[InboxCandidate], notes_dir: Path | None) -> dict[str, str]:
-    """Map filename -> classifier-suggested type (falls back to candidate.type)."""
-    out: dict[str, str] = {}
-    try:
-        for s in triage_suggestions(notes_dir):
-            out[s["filename"]] = s.get("suggested_type", "facts")
-    except Exception:
-        pass
-    return out
+def _fmt(value) -> str:
+    return ", ".join(as_list(value))
 
 
 # ---------------------------------------------------------------------------
@@ -379,7 +372,7 @@ def _build_textual():
     from textual.containers import Horizontal, VerticalScroll
     from textual.coordinate import Coordinate
     from textual.screen import ModalScreen
-    from textual.widgets import DataTable, Footer, Static
+    from textual.widgets import DataTable, Footer, Input, Static
 
     class ConfirmScreen(ModalScreen[bool]):
         """Yes/No modal shown before applying."""
@@ -405,6 +398,29 @@ def _build_textual():
         def action_no(self) -> None:
             self.dismiss(False)
 
+    class TextPrompt(ModalScreen):
+        """One-line text input; dismisses with the text, or None on Esc."""
+
+        BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+        def __init__(self, label: str, value: str) -> None:
+            super().__init__()
+            self._label = label
+            self._value = value
+
+        def compose(self) -> ComposeResult:
+            yield Static(self._label, id="confirm-box")
+            yield Input(value=self._value, id="prompt-input")
+
+        def on_mount(self) -> None:
+            self.query_one("#prompt-input", Input).focus()
+
+        def on_input_submitted(self, event) -> None:
+            self.dismiss(event.value)
+
+        def action_cancel(self) -> None:
+            self.dismiss(None)
+
     class TriageApp(App):
         CSS = """
         #banner {
@@ -429,22 +445,33 @@ def _build_textual():
         BINDINGS = [
             Binding("space", "toggle", "Exclude / keep"),
             Binding("t", "cycle_type", "Change type"),
+            Binding("s", "cycle_sphere", "Sphere"),
+            Binding("p", "edit_projects", "Projects"),
+            Binding("e", "edit_people", "People"),
             Binding("A", "commit", "Accept & apply"),
             Binding("j", "cursor_down", "Down", show=False),
             Binding("k", "cursor_up", "Up", show=False),
             Binding("q,escape", "cancel", "Quit (no changes)"),
         ]
 
-        def __init__(self, candidates, notes_dir, suggested):
+        def __init__(self, candidates, notes_dir):
             super().__init__()
             self.candidates = candidates
             self.notes_dir = notes_dir
-            # default target type = classifier suggestion, else candidate.type
-            self.types: list[str] = [
-                suggested.get(c.filename, c.type) for c in candidates
-            ]
+            # default target type: ledger.inbox.default_target_type, via c.type
+            self.types: list[str] = [c.type for c in candidates]
+            # per-row frontmatter edits (sphere / projects / people)
+            self.edits: list[dict] = [{} for _ in candidates]
+            self.spheres: list[str] = sphere_slugs()
             self.excluded: set[int] = set()
             self.summary: dict | None = None
+
+        def _row_context(self, i: int) -> dict:
+            return {**self.candidates[i].context, **self.edits[i]}
+
+        def _blocked(self, i: int) -> bool:
+            """Accept would be refused: a registry exists and the row has no sphere."""
+            return bool(self.spheres) and self.types[i] != "identity" and not self._row_context(i).get("sphere")
 
         def compose(self) -> ComposeResult:
             yield Static(_BANNER, id="banner")
@@ -458,6 +485,7 @@ def _build_textual():
             t = self.query_one("#table", DataTable)
             t.add_column("✓", key="state", width=3)
             t.add_column("type", key="type", width=11)
+            t.add_column("sphere", key="sphere", width=10)
             t.add_column("title", key="title")
             t.add_column("conf", key="conf", width=4)
             t.add_column("conflict", key="conflict", width=10)
@@ -472,14 +500,15 @@ def _build_textual():
             kept = i not in self.excluded
             mark = "[green]✓[/]" if kept else "[red]✗[/]"
             typ = self.types[i]
+            sphere = self._row_context(i).get("sphere") or ("[yellow]⚠ none[/]" if self._blocked(i) else "-")
             conflict = (c.conflict_classification or "-").upper()
             title = c.title if kept else f"[strike dim]{c.title}[/]"
-            return (mark, typ, title, f"{c.confidence:.1f}", conflict)
+            return (mark, typ, sphere, title, f"{c.confidence:.1f}", conflict)
 
         def _refresh_row(self, i: int) -> None:
             t = self.query_one("#table", DataTable)
             cells = self._row_cells(i)
-            for col, val in zip(("state", "type", "title", "conf", "conflict"), cells):
+            for col, val in zip(("state", "type", "sphere", "title", "conf", "conflict"), cells):
                 t.update_cell(str(i), col, val, update_width=False)
 
         def _update_preview(self, i: int) -> None:
@@ -487,10 +516,17 @@ def _build_textual():
                 return
             c = self.candidates[i]
             state = "EXCLUDED — will be REJECTED" if i in self.excluded else "kept — will be accepted"
+            ctx = self._row_context(i)
+            context_line = "   ·   ".join(
+                f"{key}: {_fmt(ctx.get(key))}"
+                for key in ("sphere", "projects", "people", "repos", "origin")
+                if ctx.get(key)
+            ) or "[yellow]no context[/]"
             header = (
                 f"[b]{c.title}[/b]\n"
-                f"[dim]{c.filename}[/]\n"
-                f"target type: [b]{self.types[i]}[/]   ·   {state}\n"
+                f"[dim]{c.filename}   ·   created {c.created or '?'}[/]\n"
+                f"target type: [b]{self.types[i]}[/] [dim]({c.type_reason})[/]   ·   {state}\n"
+                f"{context_line}\n"
                 + "─" * 40 + "\n"
             )
             self.query_one("#preview", Static).update(header + c.body.strip())
@@ -526,6 +562,36 @@ def _build_textual():
             self._refresh_row(i)
             self._update_preview(i)
 
+        def _set_edit(self, i: int, key: str, value) -> None:
+            self.edits[i][key] = value
+            self._refresh_row(i)
+            self._update_preview(i)
+
+        def action_cycle_sphere(self) -> None:
+            if not self.spheres:
+                self.notify("No sphere registry (spheres: in ~/.config/ledger/config.yaml)")
+                return
+            i = self._cursor()
+            cur = self._row_context(i).get("sphere")
+            nxt = self.spheres[(self.spheres.index(cur) + 1) % len(self.spheres)] if cur in self.spheres else self.spheres[0]
+            self._set_edit(i, "sphere", nxt)
+
+        def _prompt_list(self, key: str, label: str) -> None:
+            i = self._cursor()
+            current = ", ".join(as_list(self._row_context(i).get(key)))
+
+            def _done(value) -> None:
+                if value is not None:
+                    self._set_edit(i, key, resolve_refs(key, value, self.notes_dir))
+
+            self.push_screen(TextPrompt(f"{label} (comma-separated, Enter = save, Esc = cancel)", current), _done)
+
+        def action_edit_projects(self) -> None:
+            self._prompt_list("projects", "Projects")
+
+        def action_edit_people(self) -> None:
+            self._prompt_list("people", "People")
+
         def build_actions(self) -> list[TriageAction]:
             """Pure: map current UI state to engine actions (1-based rows)."""
             actions = []
@@ -534,17 +600,24 @@ def _build_textual():
                     actions.append(TriageAction(row=i + 1, action="reject"))
                 else:
                     actions.append(
-                        TriageAction(row=i + 1, action="accept", target_type=self.types[i])
+                        TriageAction(
+                            row=i + 1, action="accept", target_type=self.types[i], context=self.edits[i] or None
+                        )
                     )
             return actions
 
         def action_commit(self) -> None:
             n_reject = len(self.excluded)
             n_accept = len(self.candidates) - n_reject
+            n_blocked = sum(
+                1 for i in range(len(self.candidates)) if i not in self.excluded and self._blocked(i)
+            )
             msg = (
                 f"[b]Accept {n_accept}[/b] note(s) into their type folders.\n"
                 f"[b red]Reject (DELETE) {n_reject}[/b red] excluded note(s)."
             )
+            if n_blocked:
+                msg += f"\n[yellow]{n_blocked} kept note(s) have no sphere and stay in the inbox (press s).[/]"
 
             def _after(ok: bool | None) -> None:
                 if ok:
@@ -573,12 +646,11 @@ def run_interactive_triage(notes_dir: Path | None = None) -> int:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         print("Not a TTY — printing suggestions instead (use a terminal for the triage UI):")
         for c in candidates:
-            print(f"  {c.filename} -> {c.type}")
+            print(f"  {c.filename} -> {c.type} ({c.type_reason}); sphere: {c.context.get('sphere') or '-'}")
         return 0
 
-    suggested = _suggested_types(candidates, notes_dir)
     TriageApp = _build_textual()
-    app = TriageApp(candidates, notes_dir, suggested)
+    app = TriageApp(candidates, notes_dir)
     app.run()
 
     summary = app.summary

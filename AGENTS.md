@@ -99,9 +99,11 @@ Frontmatter (full spec in `schema.yaml`):
 | identity_type | enum | **identity only**: mission, beliefs, models, strategies, narratives, voice |
 | valid_from, valid_to | ISO 8601 UTC | *optional* valid-time; `valid_to: null` = still true |
 | superseded_by, supersedes | path / list | *optional*; written by `supersede()` |
-| via, origin, external_id | enum / string | *optional* ingest channel (claude-memory, obsidian, yaams, manual), upstream locator, idempotency key |
+| via, origin, external_id | enum / string | *optional* ingest channel (claude-memory, obsidian, yaams, manual, nudge), upstream locator, idempotency key |
 | provenance | enum | *optional*: explicit_statement, validated, corrected, observed, imported, inferred |
 | attribute | slug | *optional* state slot (`employer`, `kim.residence`); two live notes on one slot are filed as a conflict |
+| sphere | slug | which hat the note belongs to; one slug from the `spheres:` registry in the user config. Triage refuses to accept a note without one. Scope follows it |
+| projects, people | list of hub slugs | link the note to project/person hubs; `ledger notes add --project/--person` resolves names and aliases, and the working directory finds the project. Customer, repo and scope come from the hubs, so do not copy them onto the note |
 
 ### Note types live in one registry
 

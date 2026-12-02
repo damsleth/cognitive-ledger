@@ -54,7 +54,7 @@ def notes_dir(tmp_path):
 
 def _app(notes_dir):
     cands = load_candidates_for_triage(notes_dir)
-    return _build_textual()(cands, notes_dir, {}), cands
+    return _build_textual()(cands, notes_dir), cands
 
 
 def test_default_all_accept(notes_dir):
@@ -119,7 +119,6 @@ def _run_triage_with_summary(monkeypatch, summary, index_fn):
             pass
 
     monkeypatch.setattr(triage, "load_candidates_for_triage", lambda _d=None: ["c"])
-    monkeypatch.setattr(triage, "_suggested_types", lambda *a: {})
     monkeypatch.setattr(triage, "_build_textual", lambda: _FakeApp)
     monkeypatch.setattr(triage.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(triage.sys.stdout, "isatty", lambda: True)
@@ -146,3 +145,58 @@ def test_failed_index_refresh_does_not_fail_the_triage(monkeypatch, capsys):
     summary = {"accepted": 1, "rejected": 0, "failed": 0}
     assert _run_triage_with_summary(monkeypatch, summary, boom) == 0
     assert "run `ledger sleep index`" in capsys.readouterr().out
+
+
+_LOOP = """---
+created: 2026-11-30T08:57:21Z
+updated: 2026-11-30T08:57:21Z
+tags: [orphan]
+confidence: 0.7
+source: assistant
+scope: work
+lang: en
+status: open
+---
+
+# Decide whether to split the widget cache
+
+Decide whether to split the widget cache, or keep one lock for reads and writes.
+
+## Next action
+
+- [ ] Define the next concrete action.
+"""
+
+
+def test_declared_loop_defaults_to_loops_and_promotes_as_loop(notes_dir):
+    """A loop__ capture with no loop keywords keeps its type end to end (was: facts)."""
+    from ledger.inbox import TriageAction, apply_actions
+
+    (notes_dir / "00_inbox" / "loop__decide_rule_5.md").write_text(_LOOP, encoding="utf-8")
+    app, cands = _app(notes_dir)
+    row = next(i for i, c in enumerate(cands) if c.filename == "loop__decide_rule_5.md")
+    assert app.types[row] == "loops"
+    # A batch accept with no type override uses the same default.
+    summary = apply_actions(cands, [TriageAction(row=row + 1, action="accept")], notes_dir=notes_dir)
+    assert summary["accepted"] == 1, summary
+    assert (notes_dir / "05_open_loops" / "loop__decide_rule_5.md").is_file()
+
+
+def test_sphere_registry_blocks_accept_until_set(notes_dir):
+    from ledger.config import get_config
+    from ledger.inbox import apply_actions
+
+    get_config().spheres = {"contoso": {"label": "Contoso", "scope": "work"}}
+    app, cands = _app(notes_dir)
+    assert app._blocked(0)
+    summary = apply_actions(cands, app.build_actions(), notes_dir=notes_dir)
+    assert summary["accepted"] == 0 and summary["failed"] == 3
+    assert len(list((notes_dir / "00_inbox").glob("*.md"))) == 3
+
+    app, cands = _app(notes_dir)
+    app.edits[0]["sphere"] = "contoso"
+    summary = apply_actions(cands, app.build_actions(), notes_dir=notes_dir)
+    assert summary["accepted"] == 1
+    promoted = (notes_dir / "02_facts").glob("fact__*.md")
+    text = next(promoted).read_text(encoding="utf-8")
+    assert "sphere: contoso" in text and "scope: work" in text

@@ -154,6 +154,25 @@ Direct loops include `status: open` and a `## Next action` checkbox, so the
 tool's own `ledger sleep lint` accepts what it writes. Bare `--link` values
 become `[[wikilinks]]`; URLs and explicit Markdown links pass through unchanged.
 
+Every note should say where it belongs. Define your spheres (which hat a note
+is worn under) in `~/.config/ledger/config.yaml`:
+
+```yaml
+spheres:
+  contoso: {label: Contoso, scope: work, profile: ct}
+  home:    {label: Home, scope: home, aliases: [hjem]}
+```
+
+Then pass `--sphere`, `--project` and `--person`, or run `notes add` from the
+project's repo and let it find the project hub and its sphere:
+
+```bash
+ledger notes add --type loop --sphere contoso --person "Kari Nordmann" \
+  --next-action "Book the cutover slot" "Move the widget cache to the new cluster."
+ledger migrate context --check   # back-fill context on existing notes
+ledger query "cutover" --sphere contoso --person Kari
+```
+
 Project decisions can be recorded with
 `ledger projects decide <project> --area architecture|product|style --evidence "<exact quote>" -- "<decision>"`.
 Evidence and decision must be nonempty single lines. Near-duplicates in the same

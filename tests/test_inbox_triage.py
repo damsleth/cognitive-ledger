@@ -571,5 +571,61 @@ def test_triage_reason_populated(tmp_path, body_text, expected_type):
         reset_config()
 
 
+_LOOP_TEXT = (
+    "---\ncreated: 2026-06-01T10:00:00Z\nupdated: 2026-06-01T10:00:00Z\n"
+    "tags: [test]\nconfidence: 0.7\nsource: assistant\nscope: work\nlang: en\nstatus: open\n---\n\n"
+    "# Widget metrics is live\n\nThe service still runs.\n\n## Next action\n\n"
+    "- [ ] Define the next concrete action.\n"
+)
+
+
+def test_fit_to_type_loop_to_fact_drops_status_and_template_action():
+    from ledger.inbox import _fit_to_type
+    from ledger.layout import NOTE_LAYOUTS
+
+    out = _fit_to_type(_LOOP_TEXT, NOTE_LAYOUTS["facts"])
+    assert "status:" not in out
+    assert "Next action" not in out and "Define the next" not in out
+    assert "The service still runs." in out and "lang: en" in out
+
+
+def test_fit_to_type_keeps_a_real_next_action_as_follow_up():
+    from ledger.inbox import _fit_to_type
+    from ledger.layout import NOTE_LAYOUTS
+
+    text = _LOOP_TEXT.replace("Define the next concrete action.", "Ask Ola about the cutover")
+    out = _fit_to_type(text, NOTE_LAYOUTS["facts"])
+    assert "## Follow-up" in out and "Ask Ola about the cutover" in out
+    assert "status:" not in out
+
+
+def test_fit_to_type_fact_to_loop_adds_status_and_next_action():
+    from ledger.inbox import _fit_to_type
+    from ledger.layout import NOTE_LAYOUTS
+    from ledger.validation import validate_frontmatter_fields
+    from ledger.parsing.frontmatter import parse_frontmatter_text
+
+    fact = _LOOP_TEXT.replace("status: open\n", "").split("## Next action")[0]
+    out = _fit_to_type(fact, NOTE_LAYOUTS["loops"])
+    assert "status: open" in out and "## Next action" in out
+    fm, _ = parse_frontmatter_text(out)
+    assert validate_frontmatter_fields(fm, "notes/05_open_loops/loop__x.md") == []
+
+
+def test_untyped_capture_with_next_action_defaults_to_loop(tmp_path):
+    """A note__ capture is typed by content; a Next action section means loop."""
+    from ledger.config import reset_config
+    from ledger.inbox import load_candidates_for_triage
+
+    notes_dir = _make_inbox_note(tmp_path, "Reinstall the agent on the dev VM.")
+    try:
+        note = notes_dir / "00_inbox" / "test_note.md"
+        note.write_text(note.read_text(encoding="utf-8") + "\n## Next action\n\n- [ ] Book a slot\n", encoding="utf-8")
+        (cand,) = load_candidates_for_triage(notes_dir)
+        assert cand.type == "loops"
+    finally:
+        reset_config()
+
+
 if __name__ == "__main__":
     unittest.main()

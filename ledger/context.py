@@ -15,7 +15,7 @@ from ledger.layout import (
 )
 from ledger.config import get_config
 from ledger.notes import get_notes
-from ledger.parsing import parse_timestamp, shorten
+from ledger.parsing import parse_frontmatter_text, parse_timestamp, shorten
 from ledger.retrieval import canonical_scope, compute_recency_component
 
 
@@ -66,6 +66,11 @@ def note_score(item: ContextProfileItem, now_dt: dt.datetime) -> float:
     return (0.55 * recency) + (0.25 * item.confidence) + (0.20 * source_weight(item.source))
 
 
+def _sphere_of(path: Path) -> str:
+    fm, _ = parse_frontmatter_text(path.read_text(encoding="utf-8"))
+    return str(fm.get("sphere", "") or "").strip()
+
+
 def build_context(notes_dir: Path) -> str:
     min_confidence = get_config().boot_min_confidence
 
@@ -98,13 +103,16 @@ def build_context(notes_dir: Path) -> str:
         f"- `{note.path.name}` - {shorten(note.statement or note.title, 160)}"
         for note in preferences[:8]
     ]
+    # Shown loops grouped by sphere, so work and home threads do not interleave.
+    shown = [(_sphere_of(note.path), note) for note in active_loops[:12]]
+    shown.sort(key=lambda pair: pair[0] or "~")
     loop_lines = [
         (
-            f"- `{note.path.name}` ({note.status or 'open'}) - "
+            f"- {f'[{sphere}] ' if sphere else ''}`{note.path.name}` ({note.status or 'open'}) - "
             f"{shorten(note.question or note.title, 120)}; "
             f"next: {shorten(note.next_action or 'next action not set', 100)}"
         )
-        for note in active_loops[:12]
+        for sphere, note in shown
     ]
 
     output = [

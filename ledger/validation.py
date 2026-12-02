@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ledger.config import get_config
-from ledger.layout import NOTE_LAYOUTS, layout_for_path, path_kind
+from ledger.layout import NEXT_ACTION_PLACEHOLDER, NOTE_LAYOUTS, layout_for_path, path_kind
 from ledger.errors import (
     QueryValidationError,
     ScopeValidationError,
@@ -443,6 +443,10 @@ def validate_note_body(
                 issues.append(
                     "open loop has no checkbox action in Next action section [warning]"
                 )
+            elif all(
+                NEXT_ACTION_PLACEHOLDER in line or not line.strip() for line in next_action_lines
+            ):
+                issues.append("open loop next action is still the template text [warning]")
 
     # --- placeholder link bullets ---
     links_lines = sections.get("links", [])

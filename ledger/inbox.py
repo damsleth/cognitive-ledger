@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 from ledger.config import get_config
 from ledger.layout import (
+    NEXT_ACTION_PLACEHOLDER,
     NOTE_LAYOUTS,
     inbox_dir as layout_inbox_dir,
     is_logical_note_path,
@@ -120,31 +121,58 @@ def _signal_matches(signal: str, text: str) -> bool:
     return re.search(rf"\b{re.escape(signal)}\b", text) is not None
 
 
+_LOOP_SHAPE = re.compile(
+    r"^##\s+next action\s*$|^\s*-\s*\[ \]\s+\S|^#\s+(decide whether|open loop:|need to|follow up)",
+    re.M | re.I,
+)
+
+
+def _keyword_type(raw: str) -> tuple[str | None, str]:
+    """Type guessed from content alone: ``(type, reason)``, type None = no signal."""
+    if _LOOP_SHAPE.search(parse_frontmatter_text(raw)[1]):
+        return NOTE_LAYOUTS["loops"].name, "body has a loop shape (next action / open checkbox)"
+    text = _triage_text(raw)
+    for note_type, signals in _TYPE_SIGNALS:
+        for signal in signals:
+            if _signal_matches(signal, text):
+                return note_type, f"content contains '{signal}'"
+    return None, "no strong signal detected"
+
+
+def default_target_type(fm: dict[str, Any], path: Path, raw: str) -> tuple[str, str]:
+    """The one rule for an inbox item's default target type: ``(type, reason)``.
+
+    The type the writer declared wins: explicit ``type:`` frontmatter, then the
+    filename prefix, then a ``status:`` field (only loops carry one). Content
+    keywords only type untyped captures (``note__``); ``facts`` is the last resort.
+    Every consumer (triage TUI, web review, ``apply_actions``) uses this.
+    """
+    explicit = str(fm.get("type", "") or "").strip().lower()
+    if explicit:
+        return explicit, "frontmatter type"
+    for layout in NOTE_LAYOUTS.values():
+        if path.stem.startswith(layout.prefix):
+            return layout.name, f"filename prefix {layout.prefix}"
+    if str(fm.get("status", "") or "").strip():
+        return NOTE_LAYOUTS["loops"].name, "has a status field"
+    guessed, reason = _keyword_type(raw)
+    if guessed:
+        return guessed, reason
+    return NOTE_LAYOUTS["facts"].name, f"{reason}, defaulting to fact"
+
+
 def triage_suggestions(notes_dir: Path | None = None) -> list[dict[str, Any]]:
-    """Suggest target types for inbox items based on content analysis.
+    """Default target type per inbox item (see :func:`default_target_type`).
 
     Returns:
         List of dicts with path, title, suggested_type, reason.
     """
-    items = list_inbox(notes_dir)
     suggestions = []
-
-    for item in items:
+    for item in list_inbox(notes_dir):
         path = Path(item["path"])
-        text = _triage_text(path.read_text(encoding="utf-8"))
-
-        suggested = "facts"  # default fallback
-        reason = "no strong signal detected, defaulting to fact"
-
-        for note_type, signals in _TYPE_SIGNALS:
-            for signal in signals:
-                if _signal_matches(signal, text):
-                    suggested = note_type
-                    reason = f"content contains '{signal}'"
-                    break
-            if suggested != "facts" or reason != "no strong signal detected, defaulting to fact":
-                break
-
+        raw = path.read_text(encoding="utf-8")
+        fm, _ = parse_frontmatter_text(raw)
+        suggested, reason = default_target_type(fm, path, raw)
         suggestions.append({
             "path": item["path"],
             "filename": item["filename"],
@@ -152,7 +180,6 @@ def triage_suggestions(notes_dir: Path | None = None) -> list[dict[str, Any]]:
             "suggested_type": suggested,
             "reason": reason,
         })
-
     return suggestions
 
 
@@ -336,6 +363,10 @@ def promote(
         counter += 1
 
     shutil.move(str(source), str(target))
+    text = target.read_text(encoding="utf-8")
+    fitted = _fit_to_type(text, NOTE_LAYOUTS[target_type])
+    if fitted != text:
+        safe_write_text(target, fitted)
 
     append_timeline_entry(
         config.timeline_path,
@@ -347,6 +378,32 @@ def promote(
     )
 
     return target
+
+
+def _fit_to_type(text: str, layout: Any) -> str:
+    """Make a note's type-specific fields match ``layout`` (content is never lost).
+
+    Into a status type (loops): add ``status: open`` and a ``## Next action``
+    when missing. Out of one: drop ``status``, drop the template checkbox and
+    rename ``## Next action`` to ``## Follow-up`` so loop lint and counters
+    stop matching it.
+    """
+    from ledger.hubs import _patch_frontmatter, _split
+
+    block, body = _split(text)
+    fm, _ = parse_frontmatter_text(text)
+    if layout.has_status:
+        if not str(fm.get("status", "") or "").strip():
+            block = _patch_frontmatter(block, {"status": "open"})
+        if not re.search(r"^##\s+Next action\s*$", body, re.M | re.I):
+            body = body.rstrip("\n") + f"\n\n## Next action\n\n- [ ] {NEXT_ACTION_PLACEHOLDER}\n"
+        return block + body
+    if "status" in fm:
+        block = _patch_frontmatter(block, {}, drop=("status",))
+    body = re.sub(rf"^\s*-\s*\[ \]\s+{re.escape(NEXT_ACTION_PLACEHOLDER)}[ \t]*\n?", "", body, flags=re.M)
+    body = re.sub(r"^##\s+Next action[ \t]*$", "## Follow-up", body, flags=re.M | re.I)
+    body = re.sub(r"^## Follow-up\s*(?=^## |\Z)", "", body, flags=re.M)
+    return block + body
 
 
 def _resolve_inbox_path(path: str | Path, config: Any, nd: Path) -> Path:
@@ -672,6 +729,9 @@ class InboxCandidate:
     review_question: str | None = None
     review_options: tuple[str, ...] = ()
     review_requires_rewrite: bool = False
+    type_reason: str = ""
+    # sphere / projects / people / orgs / repos / via / origin, when present.
+    context: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -682,6 +742,8 @@ class TriageAction:
     action: Literal["accept", "reject", "merge", "defer", "skip"]
     target_type: str | None = None
     target_note: Path | None = None  # for merge
+    # Frontmatter edits applied before an accept (sphere/projects/people...).
+    context: dict[str, Any] | None = None
 
 
 def _candidate_title(stem: str, body: str) -> str:
@@ -693,25 +755,13 @@ def _candidate_title(stem: str, body: str) -> str:
     return title
 
 
-def _candidate_type(fm: dict[str, Any], path: Path) -> str:
-    """Best-effort target type for a candidate.
-
-    Honours an explicit ``type`` frontmatter field; otherwise infers from a
-    note-type prefix on the filename; defaults to ``facts``.
-    """
-    explicit = str(fm.get("type", "") or "").strip().lower()
-    if explicit:
-        return explicit
-    config = get_config()
-    for name, nt in config.note_types.items():
-        if path.stem.startswith(nt["prefix"]):
-            return name
-    return "facts"
+_CANDIDATE_CONTEXT_FIELDS = ("sphere", "projects", "people", "orgs", "repos", "via", "origin")
 
 
 def _load_one_candidate(path: Path) -> InboxCandidate:
     text = path.read_text(encoding="utf-8")
     fm, body = parse_frontmatter_text(text)
+    default_type, type_reason = default_target_type(fm, path, text)
 
     candidate_id = str(fm.get("yaams_candidate_id", "") or "") or None
     confidence_raw = fm.get("confidence", 0.6)
@@ -741,7 +791,9 @@ def _load_one_candidate(path: Path) -> InboxCandidate:
     return InboxCandidate(
         path=path,
         filename=path.name,
-        type=_candidate_type(fm, path),
+        type=default_type,
+        type_reason=type_reason,
+        context={k: fm[k] for k in _CANDIDATE_CONTEXT_FIELDS if fm.get(k)},
         title=_candidate_title(path.stem, body),
         confidence=confidence,
         signature=candidate_id,
@@ -761,18 +813,29 @@ def _load_one_candidate(path: Path) -> InboxCandidate:
     )
 
 
-def _triage_sort_key(c: InboxCandidate) -> tuple[int, str, str]:
-    # yaams candidates first, then group by signature so near-dupes cluster,
-    # then oldest-created first.
+def _first(value: Any) -> str:
+    items = value if isinstance(value, list) else [value]
+    return str(items[0]) if items and items[0] else "~"
+
+
+def _triage_sort_key(c: InboxCandidate) -> tuple[int, str, str, str, str]:
+    # yaams candidates first, then by sphere and project so related notes sit
+    # together, then by signature so near-dupes cluster, then oldest first.
     is_yaams = 0 if c.promoted_by == "yaams" else 1
-    return (is_yaams, c.signature or "~", c.created or "~")
+    return (
+        is_yaams,
+        _first(c.context.get("sphere")),
+        _first(c.context.get("projects")),
+        c.signature or "~",
+        c.created or "~",
+    )
 
 
 def load_candidates_for_triage(notes_dir: Path | None = None) -> list[InboxCandidate]:
     """Read all inbox files (incl. ``00_inbox/_conflicts/``), parse, sort.
 
-    Sort order: yaams candidates first, then by signature/candidate_id so
-    near-duplicates group together, then by created ascending.
+    Sort order: yaams candidates first, then sphere and project, then
+    signature/candidate_id so near-duplicates group together, then created.
     """
     inbox = _inbox_dir(notes_dir)
     if not inbox.is_dir():
@@ -860,6 +923,30 @@ def _validate_promoted(path: Path) -> bool:
     return counters.errors == 0
 
 
+def _apply_context_edits(
+    candidate: InboxCandidate, edits: dict[str, Any] | None, config: Any
+) -> dict[str, Any]:
+    """Write triage context edits into the candidate's frontmatter; return the merged context.
+
+    A sphere set here also sets ``scope`` from the registry, since the inbox
+    default scope was only a placeholder until the sphere was known.
+    """
+    edits = {k: v for k, v in (edits or {}).items() if v not in (None, "", [])}
+    if not edits:
+        return candidate.context
+    from ledger.hubs import _patch_frontmatter, _split
+    from ledger.note_context import sphere_scope
+
+    scope = sphere_scope(edits.get("sphere"), config)
+    if scope:
+        edits["scope"] = scope
+    with FileLock(candidate.path):
+        block, body = _split(candidate.path.read_text(encoding="utf-8"))
+        safe_write_text(candidate.path, _patch_frontmatter(block, edits) + body, use_lock=False)
+    candidate.context = {**candidate.context, **{k: v for k, v in edits.items() if k != "scope"}}
+    return candidate.context
+
+
 def apply_actions(
     candidates: list[InboxCandidate],
     actions: list[TriageAction],
@@ -901,6 +988,11 @@ def apply_actions(
         try:
             if action.action == "accept":
                 target_type = action.target_type or candidate.type
+                context = _apply_context_edits(candidate, action.context, config)
+                if config.spheres and target_type != "identity" and not context.get("sphere"):
+                    summary["failed"] += 1
+                    summary["errors"].append(f"#{action.row}: {candidate.filename} has no sphere, left in inbox")
+                    continue
                 target = promote(candidate.path, target_type, notes_dir=nd)
                 if not _validate_promoted(target):
                     # Move it back to the original inbox subdirectory (preserves

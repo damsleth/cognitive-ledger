@@ -140,6 +140,41 @@ class AddNoteTests(unittest.TestCase):
         self.assertIn("scope: work", text)
         self.assertIn("lang: en", text)
 
+    def test_loop_next_action_replaces_template(self):
+        result = add_note(body="Reinstall the agent on the dev VM.", note_type="loop", next_action="Book a maintenance slot")
+        text = result.path.read_text(encoding="utf-8")
+        self.assertIn("- [ ] Book a maintenance slot", text)
+        self.assertNotIn("Define the next concrete action", text)
+
+    def test_long_first_line_title_cuts_on_word_boundary(self):
+        body = "Decide whether to split the widget cache (reads and writes share one lock) before the release"
+        result = add_note(body=body, note_type="loop")
+        title = next(l for l in result.path.read_text(encoding="utf-8").splitlines() if l.startswith("# "))
+        self.assertEqual(title, "# Decide whether to split the widget cache (reads and writes")
+
+    def test_context_from_project_hub_sets_sphere_and_scope(self):
+        self.cfg.spheres = {"contoso": {"label": "Contoso", "scope": "personal", "profile": "ct"}}
+        hub = self.cfg.ledger_notes_dir / "07_projects" / "project__widget.md"
+        hub.write_text(
+            "---\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\ntags: [project]\n"
+            "confidence: 0.9\nsource: user\nscope: work\nlang: en\nstatus: active\nprofile: ct\n---\n# Widget\n",
+            encoding="utf-8",
+        )
+        result = add_note(body="Widget ships monthly.", note_type="fact", projects=["Widget"], people=["Kari Nordmann"])
+        text = result.path.read_text(encoding="utf-8")
+        self.assertIn("sphere: contoso", text)
+        self.assertIn("scope: personal", text)
+        self.assertIn("projects: [widget]", text)
+        self.assertIn('people: ["Kari Nordmann"]', text)
+
+    def test_registry_refuses_typed_write_without_sphere_and_unknown_sphere(self):
+        self.cfg.spheres = {"contoso": {"scope": "work"}}
+        with self.assertRaises(AddNoteError):
+            add_note(body="No context.", note_type="fact", inbox=False)
+        with self.assertRaises(AddNoteError):
+            add_note(body="Bad sphere.", note_type="fact", sphere="nowhere")
+        add_note(body="Inbox is fine.", note_type="fact")
+
     def test_body_gets_h1_prepended_if_missing(self):
         result = add_note(body="A statement without a heading.", note_type="fact")
         text = result.path.read_text(encoding="utf-8")

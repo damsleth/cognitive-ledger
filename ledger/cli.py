@@ -280,10 +280,15 @@ def handle_query_command(args):
                 file=sys.stderr,
             )
 
+    context_filters = {
+        k: getattr(args, k, None) for k in ("sphere", "project", "person") if getattr(args, k, None)
+    }
     payload = rank_query(
         query=validated_query,
         scope=validated_scope,
-        limit=validated_limit,
+        # Context filters drop results after ranking, so rank a wider pool;
+        # survivors keep their relative order.
+        limit=max(validated_limit * 20, 200) if context_filters else validated_limit,
         aliases_path=get_config().aliases_path,
         retrieval_mode=_retrieval_mode,
         embed_backend=args.embed_backend,
@@ -292,6 +297,12 @@ def handle_query_command(args):
         changed_since=changed_since,
         prf_enabled=True if getattr(args, "prf", False) else None,
     )
+    if context_filters:
+        from ledger.note_context import filter_by_context
+
+        paths = [query_lib.result_get(r, "path") for r in payload.results]
+        kept = filter_by_context(paths, **context_filters)
+        payload.results = [r for r in payload.results if query_lib.result_get(r, "path") in kept][:validated_limit]
     log_query(payload, "cli")
 
     view = getattr(args, "view", "context")
@@ -1404,6 +1415,15 @@ def handle_notes_add_command(args):
             scope=args.scope,
             lang=args.lang,
             confidence=args.confidence,
+            next_action=args.next_action,
+            sphere=args.sphere,
+            projects=args.projects,
+            people=args.people,
+            orgs=args.orgs,
+            repos=args.repos,
+            cwd=None if args.no_cwd else Path.cwd(),
+            via=args.via,
+            origin=args.origin,
             config=cfg,
         )
     except AddNoteError as exc:
@@ -1509,6 +1529,17 @@ def handle_migrate_command(args, migrate_parser):
         from ledger.bitemporal import cmd_migrate_bitemporal
         apply = bool(getattr(args, "apply", False))
         raise SystemExit(cmd_migrate_bitemporal(apply=apply))
+
+    if migrate_command == "context":
+        from ledger.context_backfill import cmd_migrate_context
+        raise SystemExit(cmd_migrate_context(
+            apply=bool(getattr(args, "apply", False)),
+            llm=args.llm,
+            min_confidence=args.min_confidence,
+            limit=args.limit,
+            report=args.report,
+            as_json=args.json,
+        ))
 
     migrate_parser.print_help()
     raise SystemExit(1)
@@ -1676,7 +1707,26 @@ def main(argv=None) -> int:
         help="Wikilink target or external link (repeatable)",
     )
     notes_add_parser.add_argument("--source", default="assistant")
-    notes_add_parser.add_argument("--scope", default="work")
+    notes_add_parser.add_argument(
+        "--scope", default=None, help="Default: the sphere's registry scope, else work"
+    )
+    notes_add_parser.add_argument(
+        "--next-action", default=None, help="Loops: the concrete next action (replaces the placeholder)"
+    )
+    notes_add_parser.add_argument("--sphere", default=None, help="Sphere slug/alias from the config registry")
+    notes_add_parser.add_argument(
+        "--project", dest="projects", action="append", default=[], help="Project hub slug or name (repeatable)"
+    )
+    notes_add_parser.add_argument(
+        "--person", dest="people", action="append", default=[], help="Person hub slug, name or alias (repeatable)"
+    )
+    notes_add_parser.add_argument("--org", dest="orgs", action="append", default=[], help="Org slug (repeatable)")
+    notes_add_parser.add_argument("--repo", dest="repos", action="append", default=[], help="owner/name (repeatable)")
+    notes_add_parser.add_argument(
+        "--no-cwd", action="store_true", help="Do not derive project/repo from the current directory"
+    )
+    notes_add_parser.add_argument("--via", default=None, help="Ingest channel (e.g. nudge, manual)")
+    notes_add_parser.add_argument("--origin", default=None, help="Upstream locator (e.g. session://<id>)")
     notes_add_parser.add_argument("--lang", default="en")
     notes_add_parser.add_argument("--confidence", type=float, default=0.7)
     notes_add_parser.add_argument(
@@ -1699,6 +1749,9 @@ def main(argv=None) -> int:
         ),
     )
     query_parser.add_argument("--scope", choices=cfg.query_scopes, default=None)
+    query_parser.add_argument("--sphere", default=None, help="Only notes in this sphere (slug or alias)")
+    query_parser.add_argument("--project", default=None, help="Only notes linked to this project hub")
+    query_parser.add_argument("--person", default=None, help="Only notes linked to this person hub")
     query_parser.add_argument("--limit", type=int, default=None)
     query_parser.add_argument(
         "--retrieval-mode",
@@ -2303,6 +2356,25 @@ def main(argv=None) -> int:
         action="store_true",
         help="Write the back-filled fields and append a timeline entry",
     )
+    migrate_context_parser = migrate_subparsers.add_parser(
+        "context",
+        help="Back-fill sphere/projects/people/via on existing notes (dry run by default)",
+    )
+    migrate_context_mode = migrate_context_parser.add_mutually_exclusive_group()
+    migrate_context_mode.add_argument("--check", action="store_true", help="Report only (default)")
+    migrate_context_mode.add_argument(
+        "--apply", action="store_true", help="Write accepted fields (never bumps `updated`)"
+    )
+    migrate_context_parser.add_argument(
+        "--llm", action="store_true",
+        help="Ask codex (read-only sandbox) about notes still without a sphere; sends note text out",
+    )
+    migrate_context_parser.add_argument(
+        "--min-confidence", type=float, default=0.8, help="Write fields at or above this confidence (default 0.8)"
+    )
+    migrate_context_parser.add_argument("--limit", type=int, default=None, help="Only the first N notes")
+    migrate_context_parser.add_argument("--report", default=None, help="Write all proposals as JSON to this file")
+    migrate_context_parser.add_argument("--json", action="store_true", dest="json")
 
     # sleep subcommand - delegates to ledger.maintenance
     sleep_parser = subparsers.add_parser("sleep", help="Electric Sheep maintenance (sleep, lint, index, status, sync)")

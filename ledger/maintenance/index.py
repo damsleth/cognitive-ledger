@@ -17,6 +17,8 @@ from ledger import context as context_lib, retrieval as retrieval_lib, timeline 
 from ledger.parsing import parse_frontmatter_text, parse_sections, normalize_tags, extract_title, strip_private_tags
 from .inventory import _config_paths, _iter_note_files, _relative
 
+_URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+
 
 def _word_count(text: str) -> int:
     return len(text.split())
@@ -294,6 +296,13 @@ def _generate_content_index(indices_dir: Path) -> None:
             "confidence": confidence,
             "updated": updated,
         }
+        # Context facets (ledger.note_context) and the links in the body, when present.
+        for key in ("sphere", "projects", "people", "orgs", "repos"):
+            if frontmatter.get(key):
+                entry[key] = frontmatter[key]
+        urls = sorted(set(_URL_RE.findall(strip_private_tags(body))))
+        if urls:
+            entry["urls"] = urls
         entries_by_type.setdefault(note_type, []).append(entry)
 
     # Sort each type by updated descending

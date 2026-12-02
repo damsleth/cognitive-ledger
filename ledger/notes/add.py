@@ -22,11 +22,12 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from ledger.layout import (
-    INBOX_SUBDIR,
-    NOTE_LAYOUTS,
-    inbox_dir,
-    note_type_dir,
-    note_type_layout,
+  INBOX_SUBDIR,
+  NEXT_ACTION_PLACEHOLDER,
+  NOTE_LAYOUTS,
+  inbox_dir,
+  note_type_dir,
+  note_type_layout,
 )
 from ledger.config import LedgerConfig, get_config
 from ledger.io.safe_write import append_timeline_entry, safe_write_text
@@ -102,8 +103,8 @@ def derive_slug(seed: str, *, max_length: int = 60) -> str:
   return slug or "untitled"
 
 
-def _extract_title_from_body(body: str) -> str:
-  """First H1 heading, or first non-blank line, truncated to ~60 chars."""
+def _extract_title_from_body(body: str, max_length: int = 60) -> str:
+  """First H1 heading, or first non-blank line cut at a word boundary."""
   for line in body.splitlines():
     stripped = line.strip()
     if stripped.startswith("# "):
@@ -111,7 +112,10 @@ def _extract_title_from_body(body: str) -> str:
   for line in body.splitlines():
     stripped = line.strip()
     if stripped:
-      return stripped[:60]
+      if len(stripped) <= max_length:
+        return stripped
+      cut = stripped[: max_length + 1].rsplit(" ", 1)[0].rstrip(" ,.;:-(")
+      return cut or stripped[:max_length]
   return "untitled"
 
 
@@ -124,6 +128,7 @@ def _build_frontmatter(
   scope: str,
   lang: str,
   status: str | None = None,
+  extra: dict[str, Any] | None = None,
 ) -> str:
   ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
   fields = {
@@ -137,6 +142,7 @@ def _build_frontmatter(
   }
   if status:
     fields["status"] = status
+  fields.update({k: v for k, v in (extra or {}).items() if v})
   return serialize_frontmatter(fields) + "\n\n"
 
 
@@ -158,6 +164,7 @@ def _build_body(
   title: str,
   links: Iterable[str],
   ensure_next_action: bool = False,
+  next_action: str | None = None,
 ) -> str:
   body = raw_body.strip()
   has_h1 = any(line.strip().startswith("# ") for line in body.splitlines())
@@ -169,7 +176,8 @@ def _build_body(
   if ensure_next_action and not re.search(
     r"^##\s+Next action\s*$", body, re.MULTILINE | re.IGNORECASE
   ):
-    out.extend(["", "## Next action", "", "- [ ] Define the next concrete action."])
+    action = (next_action or "").strip() or NEXT_ACTION_PLACEHOLDER
+    out.extend(["", "## Next action", "", f"- [ ] {action}"])
   link_list = [link for link in links if link and link.strip()]
   if link_list:
     out.append("")
@@ -212,9 +220,18 @@ def add_note(
   tags: Iterable[str] = (),
   links: Iterable[str] = (),
   source: str = "assistant",
-  scope: str = "work",
+  scope: str | None = None,
   lang: str = "en",
   confidence: float = 0.7,
+  next_action: str | None = None,
+  sphere: str | None = None,
+  projects: Iterable[str] = (),
+  people: Iterable[str] = (),
+  orgs: Iterable[str] = (),
+  repos: Iterable[str] = (),
+  cwd: Path | str | None = None,
+  via: str | None = None,
+  origin: str | None = None,
   config: LedgerConfig | None = None,
   now: datetime | None = None,
 ) -> AddResult:
@@ -234,8 +251,14 @@ def add_note(
     title: H1 heading text. Defaults to derived-from-body.
     tags / links: Optional metadata. Tags go into frontmatter; links
       become a ``## Links`` section.
-    source / scope / lang / confidence: Frontmatter fields. Defaults
-      match the typical AI-assistant capture.
+    source / scope / lang / confidence: Frontmatter fields. ``scope``
+      defaults to the sphere's registry scope, else ``work``.
+    next_action: Loops only: the ``## Next action`` checkbox text
+      (default: a placeholder that lint flags).
+    sphere / projects / people / orgs / repos / cwd: Context, resolved by
+      :func:`ledger.note_context.derive_context` (``cwd`` finds the
+      project hub or repo).
+    via / origin: Ingest channel and upstream locator.
     config: Test injection point. Real callers pass nothing.
     now: Test injection point for timestamps.
 
@@ -243,7 +266,8 @@ def add_note(
     :class:`AddResult` describing the written file.
 
   Raises:
-    :class:`AddNoteError`: bad type label or empty body.
+    :class:`AddNoteError`: bad type label, empty body, unknown sphere, or
+      ``inbox=False`` with no sphere while a sphere registry is configured.
   """
   if not body or not body.strip():
     raise AddNoteError("body is empty")
@@ -257,20 +281,34 @@ def add_note(
   cfg = config if config is not None else get_config()
   now = now or datetime.now(timezone.utc)
 
+  from ledger.note_context import derive_context, sphere_scope
+
+  try:
+    context = derive_context(
+      sphere=sphere, projects=projects, people=people, orgs=orgs, repos=repos,
+      cwd=cwd, notes_dir=cfg.ledger_notes_dir, config=cfg,
+    )
+  except ValueError as exc:
+    raise AddNoteError(str(exc)) from exc
+  if not inbox and cfg.spheres and canonical_type != "identity" and not context.get("sphere"):
+    raise AddNoteError("no sphere: pass --sphere or --project (or drop --no-inbox and set it in triage)")
+
   frontmatter = _build_frontmatter(
     now=now,
     tags=tags,
     confidence=confidence,
     source=source,
-    scope=scope,
+    scope=scope or sphere_scope(context.get("sphere"), cfg) or "work",
     lang=lang,
     status="open" if canonical_type == "loops" else None,
+    extra={**context, "via": via, "origin": origin},
   )
   body_text = _build_body(
     raw_body=body,
     title=effective_title,
     links=links,
     ensure_next_action=canonical_type == "loops",
+    next_action=next_action,
   )
   content = frontmatter + body_text + ("\n" if not body_text.endswith("\n") else "")
 

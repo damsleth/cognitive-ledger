@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import re
 from pathlib import Path
 from typing import Any
-from ledger.layout import ARCHIVE_SUBDIR, BITEMPORAL_SUBDIRS, INBOX_SUBDIR, NOTE_LAYOUTS, NOTE_PREFIXES
+from ledger.layout import ARCHIVE_SUBDIR, BITEMPORAL_SUBDIRS, INBOX_SUBDIR, NOTE_LAYOUTS, NOTE_PREFIXES, layout_for_path
 from ledger.config import get_config
 from ledger.parsing import parse_frontmatter_text
 from .inventory import _config_paths, _iter_note_files, _relative
@@ -236,6 +236,23 @@ def _lint_note(path: Path, counters: LintCounters) -> None:
     if slot and not _ATTRIBUTE_SLOT_PATTERN.match(slot):
         _lint_error(path, f"invalid attribute slot (want a lowercase slug like `employer` or `kim.residence`): {slot}")
         counters.errors += 1
+
+    # --- Context (sphere / people / projects hub links) on atomic notes.
+    # Inbox notes get their sphere in triage, so only a wrong one is flagged there.
+    layout = layout_for_path(path)
+    in_inbox = INBOX_SUBDIR in path.parts
+    if in_inbox or (layout is not None and not layout.hub and layout is not NOTE_LAYOUTS["identity"]):
+        from ledger.note_context import context_issues
+
+        for issue in context_issues(frontmatter, get_config().ledger_notes_dir):
+            if in_inbox and issue.startswith("missing 'sphere'"):
+                continue
+            if "[warning]" in issue:
+                _lint_warn(path, issue.replace(" [warning]", ""))
+                counters.warnings += 1
+            else:
+                _lint_error(path, issue)
+                counters.errors += 1
 
 
 def _lint_timeline(timeline: Path, counters: LintCounters) -> None:

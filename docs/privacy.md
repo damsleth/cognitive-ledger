@@ -33,6 +33,8 @@ Private content must not appear in:
 - `08_indices/note_index.json`
 - Embedding vectors (`08_indices/embeddings/`)
 - LLM-judge prompts (signals, contradiction, eval)
+- The `ledger migrate context --llm` prompt (codex, read-only sandbox; at most
+  800 characters of each note body without a sphere, plus its tags)
 - Web search snippets (`/search` endpoint)
 - `backlinks` fields in JSON responses
 

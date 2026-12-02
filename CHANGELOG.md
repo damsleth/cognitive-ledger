@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **Context on every note.** New optional frontmatter `sphere` (one slug from a `spheres:` registry in the user config), `projects` and `people` (hub slugs), plus `orgs` / `repos` when no hub covers them. `ledger notes add` takes `--sphere`, `--project`, `--person`, `--org`, `--repo`, `--via` and `--origin`, and derives the project hub (or the git repo) from the working directory and the sphere from the project hub's `profile` (`--no-cwd` turns that off). With a registry configured, an unknown sphere is refused, and so is a `--no-inbox` note without one.
+- `ledger migrate context --check|--apply` back-fills those fields on existing notes from tags, hub wikilinks and hub names in the body, without touching `updated` or `tags`. `--llm` asks codex (read-only sandbox, private sections stripped) about notes still without a sphere; `--min-confidence` sets the write bar and `--report` dumps every proposal.
+- `ledger query --sphere/--project/--person` keeps only matching notes; names resolve through registry aliases and hub aliases.
+- `ledger inbox triage` shows each candidate's context, sorts by sphere and project, and sets them with `s` (sphere), `p` (projects) and `e` (people). With a registry, a note without a sphere stays in the inbox instead of being accepted.
+- `index.json` carries the context fields and the URLs found in each note body; the boot summary groups open loops by sphere.
+- `ledger notes add --next-action` writes a real loop next action instead of the template checkbox, which lint now flags.
 - `ledger projects for-path` resolves a working directory to its project hub and can print recent decisions.
 - `ledger projects decide` records evidence-backed project decisions and can supersede near-duplicates.
 - Optional Ollama embeddings reuse the local BGE-M3 index and fall back to sentence-transformers when unavailable. Requests use the local encoder's 8192-token window so long notes embed identically.
@@ -10,6 +16,7 @@
 - `docs/retrieval.md`, `docs/maintenance.md` and `docs/setup.md` hold the reference detail that used to live in AGENTS.md.
 
 ### Changed
+- The `via` enum accepts `nudge` (captures from the ledger-nudge hook).
 - **Embedding model loads cache-first.** The local encoder reads the Hugging Face cache and goes to the Hub only when the model is not cached, which removes a metadata round trip of several seconds from every `ledger query`. `LEDGER_EMBEDDINGS_OFFLINE` now means "never fall back to the Hub".
 - AGENTS.md is a third of its former size: rules and conventions stay, tuning detail moved to `docs/` behind pointers.
 - The test suite points `XDG_CONFIG_HOME` at a temp dir, so a developer's own `config.yaml` no longer changes what the tests exercise.
@@ -23,6 +30,9 @@
 - Unreferenced private helpers, unused eval state and the unused scikit-learn dependency. Watch mode now uses the `obsidian` extra.
 
 ### Fixed
+- **Triage filed open loops as facts.** The default target type ignored the type the capture declared (filename prefix, `status:`) whenever no loop keyword matched, so `loop__` captures defaulted to `facts`. One rule (`default_target_type`) now serves the TUI, the web review and batch accept: declared type first, content keywords only for untyped `note__` captures.
+- `promote()` reconciles type-specific fields: a note promoted into loops gets `status: open` and a `## Next action`; one promoted out of loops loses `status` and the template checkbox, and a real next action is kept as `## Follow-up`.
+- `ledger notes add` no longer stamps every note `scope: work`: the scope follows the sphere unless `--scope` is given. Titles cut from a long first line end on a word boundary.
 - Require token authentication for all web UI routes and explicit opt-in for remote binding. Limit retrieval-gate workflow permissions to read-only contents.
 - Candidate-to-result copies preserve all metadata, including provenance, ingest channel and validation count for trust annotation.
 

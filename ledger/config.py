@@ -780,6 +780,15 @@ class LedgerConfig:
     per-build with `embed build --batch-size`, or via LEDGER_EMBED_BATCH_SIZE.
     """
 
+    spheres: dict[str, Any] = field(default_factory=dict)
+    """Sphere registry: which hat a note belongs to (``ledger.note_context``).
+
+    Maps a sphere slug to ``{label, scope, org, profile, aliases}``, e.g.
+    ``{contoso: {label: Contoso, scope: work, org: contoso, profile: ct}}``.
+    Empty (default) = no registry: ``sphere`` is not enforced or validated.
+    Personal vocabulary, so it lives in the user config, never in the repo.
+    """
+
     embed_text_template: str = "none"
     """Text template applied to passages at index time and queries at search time.
 

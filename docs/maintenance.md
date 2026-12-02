@@ -15,7 +15,18 @@ ledger sleep contradictions --check    # dry-run NLI contradiction scan (require
 ledger sleep contradictions --apply    # execute: auto-supersede or write conflict notes to 00_inbox
 ledger migrate bitemporal --check   # preview valid_from / valid_to back-fill
 ledger migrate bitemporal --apply   # write back-fill + append timeline entry
+ledger migrate context --check      # preview sphere / projects / people / via back-fill
+ledger migrate context --apply      # write fields at >= --min-confidence (default 0.8); never bumps updated or tags
 ```
+
+`migrate context` reads evidence in each note (tags naming a sphere or project
+hub, `[[person__x]]` / `[[project__y]]` links, full person names in the body,
+the sphere of a linked project hub). A lone first name or alias is proposed at
+0.5, below the default bar. `--llm` sends up to 800 characters of each note
+still without a sphere to codex in its read-only sandbox (private sections
+stripped); answers outside the registry and hub lists are dropped. Run
+`ledger eval --strict-cases` before and after `--apply`; tags are left alone
+because they feed ranking.
 
 **Lock files.** `FileLock` deliberately does **not** unlink on release: unlinking
 after dropping the flock lets a waiter and a newcomer both believe they hold the
