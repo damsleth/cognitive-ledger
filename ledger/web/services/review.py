@@ -190,6 +190,7 @@ def approve(
     target_type: str,
     answer: str | None = None,
     confirm_conflict: bool = False,
+    sphere: str | None = None,
 ) -> dict[str, Any]:
     """Rewrite if requested, mark human confirmation, lint, and promote."""
     target_type = validate_note_type(target_type)
@@ -205,7 +206,7 @@ def approve(
     )
     summary = apply_actions(
         [candidate],
-        [TriageAction(row=1, action="accept", target_type=target_type)],
+        [TriageAction(row=1, action="accept", target_type=target_type, context={"sphere": sphere} if sphere else None)],
         notes_dir=notes_dir,
     )
     if summary["failed"]:

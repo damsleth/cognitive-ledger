@@ -70,6 +70,10 @@ def git_repo(cwd: Path | str) -> str | None:
         return None
     url = proc.stdout.strip().removesuffix(".git") if proc.returncode == 0 else ""
     parts = [p for p in re.split(r"[:/]", url) if p]
+    if "_git" in parts:  # Azure DevOps: .../<org>/<project>/_git/<repo>
+        i = parts.index("_git")
+        parts = parts[max(i - 2, 0):i] + parts[i + 1:]
+        return "/".join(parts) if len(parts) >= 2 else None
     return "/".join(parts[-2:]) if len(parts) >= 2 else None
 
 
@@ -81,6 +85,23 @@ def _hub_sphere(slug: str, notes_dir: Path, config: LedgerConfig) -> str | None:
         return None
     fm, _ = hubs._read(path)
     return resolve_sphere(fm.get("sphere"), config) or resolve_sphere(fm.get("profile"), config)
+
+
+def guess_sphere(fm: dict[str, Any], notes_dir: Path | None = None, config: LedgerConfig | None = None) -> str | None:
+    """Sphere suggested by a note's tags or linked project hubs; None if it has one or none fits."""
+    cfg = config or get_config()
+    if fm.get("sphere") or not _registry(cfg):
+        return None
+    for tag in as_list(fm.get("tags")):
+        found = resolve_sphere(tag, cfg)
+        if found:
+            return found
+    nd = Path(notes_dir or cfg.ledger_notes_dir)
+    for slug in as_list(fm.get("projects")):
+        found = _hub_sphere(slug, nd, cfg)
+        if found:
+            return found
+    return None
 
 
 def resolve_refs(kind: str, refs: Any, notes_dir: Path) -> list[str]:

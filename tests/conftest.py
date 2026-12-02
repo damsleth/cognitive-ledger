@@ -35,6 +35,14 @@ _TEST_NOTES_DIR = os.environ.setdefault(
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="ledger-tests-xdg-")
 
 
+@pytest.fixture(autouse=True)
+def _no_yaams_lookup(monkeypatch):
+    """Person-name resolution shells out to the developer's yaams; never in tests."""
+    from ledger import hubs
+
+    monkeypatch.setattr(hubs, "_yaams_canonical", lambda name: None)
+
+
 @pytest.fixture
 def temp_notes_dir() -> Generator[Path, None, None]:
     """Create a temporary notes directory structure for testing.

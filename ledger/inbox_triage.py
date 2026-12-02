@@ -467,7 +467,9 @@ def _build_textual():
             self.summary: dict | None = None
 
         def _row_context(self, i: int) -> dict:
-            return {**self.candidates[i].context, **self.edits[i]}
+            c = self.candidates[i]
+            guess = {"sphere": c.sphere_guess} if c.sphere_guess and not c.context.get("sphere") else {}
+            return {**c.context, **guess, **self.edits[i]}
 
         def _blocked(self, i: int) -> bool:
             """Accept would be refused: a registry exists and the row has no sphere."""

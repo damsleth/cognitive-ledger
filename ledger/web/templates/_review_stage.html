@@ -118,6 +118,17 @@
               {% endfor %}
             </select>
           </label>
+          {% if spheres %}
+          {% set current_sphere = candidate.context.get("sphere") or candidate.sphere_guess or "" %}
+          <label>Sphere
+            <select name="sphere">
+              <option value=""{% if not current_sphere %} selected{% endif %}>(none)</option>
+              {% for slug in spheres %}
+              <option value="{{ slug }}"{% if slug == current_sphere %} selected{% endif %}>{{ slug }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
         </div>
         <label>Markdown body
           <textarea name="body" rows="14" required>{{ candidate.body }}</textarea>

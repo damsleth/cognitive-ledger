@@ -24,6 +24,7 @@ from ledger.layout import (
     rejected_candidates_path,
     resolve_path,
 )
+from ledger.note_context import guess_sphere
 from ledger.io.safe_write import FileLock, append_timeline_entry, safe_append_line, safe_write_text
 from ledger.parsing.frontmatter import (
     parse_frontmatter_text,
@@ -732,6 +733,8 @@ class InboxCandidate:
     type_reason: str = ""
     # sphere / projects / people / orgs / repos / via / origin, when present.
     context: dict[str, Any] = field(default_factory=dict)
+    # Sphere suggested by tags / linked project hubs when the note has none.
+    sphere_guess: str | None = None
 
 
 @dataclass
@@ -794,6 +797,7 @@ def _load_one_candidate(path: Path) -> InboxCandidate:
         type=default_type,
         type_reason=type_reason,
         context={k: fm[k] for k in _CANDIDATE_CONTEXT_FIELDS if fm.get(k)},
+        sphere_guess=guess_sphere(fm),
         title=_candidate_title(path.stem, body),
         confidence=confidence,
         signature=candidate_id,
@@ -988,7 +992,10 @@ def apply_actions(
         try:
             if action.action == "accept":
                 target_type = action.target_type or candidate.type
-                context = _apply_context_edits(candidate, action.context, config)
+                edits = dict(action.context or {})
+                if candidate.sphere_guess and not edits.get("sphere") and not candidate.context.get("sphere"):
+                    edits["sphere"] = candidate.sphere_guess  # accepting = taking the suggestion
+                context = _apply_context_edits(candidate, edits, config)
                 if config.spheres and target_type != "identity" and not context.get("sphere"):
                     summary["failed"] += 1
                     summary["errors"].append(f"#{action.row}: {candidate.filename} has no sphere, left in inbox")

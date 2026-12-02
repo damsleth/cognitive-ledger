@@ -200,3 +200,33 @@ def test_sphere_registry_blocks_accept_until_set(notes_dir):
     promoted = (notes_dir / "02_facts").glob("fact__*.md")
     text = next(promoted).read_text(encoding="utf-8")
     assert "sphere: contoso" in text and "scope: work" in text
+
+
+def test_sphere_guess_from_tag_is_written_on_plain_accept(notes_dir):
+    """Batch/web accepts with no edits take the tag-derived sphere instead of failing."""
+    from ledger.config import get_config
+    from ledger.inbox import TriageAction, apply_actions
+
+    get_config().spheres = {"contoso": {"scope": "work", "aliases": ["cso"]}}
+    note = notes_dir / "00_inbox" / "fact__0.md"
+    note.write_text(note.read_text(encoding="utf-8").replace("tags: [test]", "tags: [cso]"), encoding="utf-8")
+    cands = load_candidates_for_triage(notes_dir)
+    row = next(i for i, c in enumerate(cands) if c.filename == "fact__0.md")
+    assert cands[row].sphere_guess == "contoso"
+    summary = apply_actions(cands, [TriageAction(row=row + 1, action="accept")], notes_dir=notes_dir)
+    assert summary["accepted"] == 1, summary
+    assert "sphere: contoso" in next((notes_dir / "02_facts").glob("fact__*.md")).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("git@github.com:example/widget.git", "example/widget"),
+    ("https://dev.azure.com/contoso/Project/_git/widget-api", "contoso/Project/widget-api"),
+])
+def test_git_repo_names_github_and_azure_devops_remotes(tmp_path, url, expected):
+    import subprocess
+
+    from ledger.note_context import git_repo
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "remote", "add", "origin", url], check=True)
+    assert git_repo(tmp_path) == expected

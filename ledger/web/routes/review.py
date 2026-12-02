@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from ledger.inbox import REJECT_REASONS
+from ledger.note_context import sphere_slugs
 from ledger.web.services import review as review_service
 
 
@@ -62,6 +63,7 @@ def _render_stage(
             "error": error,
             "csrf_token": request.app.state.review_csrf_token,
             "target_types": _type_choices(request),
+            "spheres": sphere_slugs(),
             "reject_reasons": REJECT_REASONS,
         },
     )
@@ -90,6 +92,7 @@ async def review_queue(request: Request) -> HTMLResponse:
             "source_capture_count": source_count,
             "csrf_token": request.app.state.review_csrf_token,
             "target_types": _type_choices(request),
+            "spheres": sphere_slugs(),
             "reject_reasons": REJECT_REASONS,
             "error": None,
         },
@@ -137,6 +140,7 @@ async def review_decide(request: Request, item_id: str) -> HTMLResponse:
                 title=str(form.get("title", item.candidate.title)),
                 body=str(form.get("body", item.candidate.body)),
                 target_type=str(form.get("target_type", item.candidate.type)),
+                sphere=str(form.get("sphere", "") or "") or None,
                 answer=str(answer_value) if answer_value is not None else None,
                 confirm_conflict=str(form.get("confirm_conflict", "")) == "1",
             )
