@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08 (0.13.1)
+
+### Fixed
+- The `web` extra installs `python-multipart`. Removing the `mcp` extra in 0.13.0 also removed the only thing that pulled it in, so the review UI's form actions failed on a fresh `pip install 'cognitive-ledger[web]'`.
+- The `test` extra installs `jsonschema` and the `obsidian` extra, so the suite (and the release workflow that runs it) passes in a clean environment again.
+
 ## 2026-12-08 (0.13.0)
 
 ### Added
