@@ -1397,6 +1397,27 @@ def handle_changed_command(args):
             print(f"  {ev.get('ts', '')} | {ev.get('path', '')}{suffix}")
 
 
+def handle_timeline_command(args):
+    """`ledger timeline append ACTION PATH [DESC]`: log a note change made
+    outside this package (yaams files its ingest digests this way)."""
+    from ledger.embeddings import append_timeline_entry
+    from ledger.layout import logical_note_path
+
+    if args.timeline_command != "append":
+        print("usage: ledger timeline append ACTION PATH [DESC]", file=sys.stderr)
+        return 2
+    notes_dir = get_config().ledger_notes_dir
+    path = Path(args.path).expanduser()
+    rel = logical_note_path(path, notes_dir)
+    # Refuse paths outside the corpus: a caller pointed at a temp dir must not
+    # write into the real timeline. Gone files are fine only for removals.
+    if rel is None or (args.action not in ("archived", "deleted") and not path.is_file()):
+        print(f"error: {args.path} is not a note under {notes_dir}", file=sys.stderr)
+        return 2
+    append_timeline_entry(args.action, str(rel), args.description)
+    return 0
+
+
 def handle_notes_add_command(args):
     """Create a new note from the supplied body text."""
     import json
@@ -2090,6 +2111,18 @@ def main(argv=None) -> int:
                                 help="Comma-separated note types to include (e.g. loops,facts)")
     changed_parser.add_argument("--json", action="store_true", dest="json", help="Output as JSON")
 
+    timeline_parser = subparsers.add_parser("timeline", help="Append to the change timeline")
+    timeline_subparsers = timeline_parser.add_subparsers(dest="timeline_command")
+    timeline_append_parser = timeline_subparsers.add_parser(
+        "append", help="Log a change to a note under ledger_notes_dir"
+    )
+    timeline_append_parser.add_argument(
+        "action",
+        choices=("created", "updated", "archived", "deleted", "closed", "reviewed", "linked"),
+    )
+    timeline_append_parser.add_argument("path", help="Filesystem path of the note")
+    timeline_append_parser.add_argument("description", nargs="?", default="")
+
     inbox_parser = subparsers.add_parser("inbox", help="Manage inbox captures")
     inbox_subparsers = inbox_parser.add_subparsers(dest="inbox_command")
     inbox_subparsers.add_parser("list", help="List inbox items")
@@ -2460,6 +2493,7 @@ def main(argv=None) -> int:
         "links": handle_links_command,
         "briefing": handle_briefing_command,
         "changed": handle_changed_command,
+        "timeline": handle_timeline_command,
         "inbox": handle_inbox_command,
         "import-claude-memory": handle_import_claude_memory_command,
         "voice-dna": handle_voice_dna_command,
