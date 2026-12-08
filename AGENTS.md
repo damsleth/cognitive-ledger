@@ -205,14 +205,10 @@ update for anything else.
 - The suite points `LEDGER_NOTES_DIR` and `XDG_CONFIG_HOME` at temp dirs
   (`tests/conftest.py`), so it never reads the developer's config or corpus.
   Keep it that way: tests use fixture corpora.
-- Read a file before Writing it when it may already exist (`CHANGELOG.md`,
-  `pyproject.toml`, test files); the Write tool refuses otherwise.
 - Corpus paths: use absolute paths from `ledger paths` (`--field` accepts
   `ledger_root`, `ledger_notes_dir`, `source_notes_dir`, `timeline_path`).
   Relative `notes/...` paths fail with `fd`/`find` because the corpus lives
   outside this repo.
-- `hugr stats`, not `hugr status`.
-- Workflow scripts are plain JavaScript; TypeScript annotations fail at runtime.
 - The repo is public. Fixtures, docs and examples use invented people, orgs
   and note names; real corpus content and machine paths stay out of tracked files.
 
