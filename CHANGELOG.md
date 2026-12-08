@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026-12-08 (0.13.0)
 
 ### Added
 - **Context on every note.** New optional frontmatter `sphere` (one slug from a `spheres:` registry in the user config), `projects` and `people` (hub slugs), plus `orgs` / `repos` when no hub covers them. `ledger notes add` takes `--sphere`, `--project`, `--person`, `--org`, `--repo`, `--via` and `--origin`, and derives the project hub (or the git repo) from the working directory and the sphere from the project hub's `profile` (`--no-cwd` turns that off). A working directory inside the repo that holds the notes themselves (`ledger_notes_dir` or `source_notes_dir`) adds no repo. With a registry configured, an unknown sphere is refused, and so is a `--no-inbox` note without one.
