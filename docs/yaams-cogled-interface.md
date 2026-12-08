@@ -357,7 +357,8 @@ Markdown inbox candidate (artifact 2) remains the final handoff into
 
 `rejected_candidates.jsonl`, conflict metadata, and tier-1 query results are
 **local-only by default**. Entity names and item ids are personal metadata; do
-not send to hosted LLMs unless an explicit config flag allows it.
+not send to hosted LLMs unless an explicit config flag or the owner's recorded
+consent allows it (see `trust-boundaries.md`).
 
 ## Versioning
 
@@ -450,7 +451,8 @@ stderr and returns tier-2 results unchanged.
 ### Privacy
 
 Tier-1 results are raw personal communications (iMessage, mail, calendar,
-Teams, GitHub).  They are **local-only**: never sent to a hosted LLM, never
+Teams, GitHub).  They are **local-only by default**: not sent to a hosted LLM
+unless the owner's recorded consent allows it (see `trust-boundaries.md`), never
 written to the cogled notes store, never included in the boot context.  The
 `metadata` field is dropped from JSON output; `content` is capped at 280
 characters.

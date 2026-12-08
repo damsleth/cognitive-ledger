@@ -60,7 +60,9 @@ queries require `--scope all` to be explicit.
 - **Private sections**: content inside `<private>…</private>` tags or ```` ```private ```` fences is stripped before any index write, LLM prompt, or web snippet. See `docs/privacy.md`.
 
 An agent must never forward raw indexed content to a remote service
-without the owner's explicit consent.
+without the owner's explicit consent. Consent can name the services it
+covers; record it where the owner's agents read it, for example a
+preference note, and follow it as written.
 
 ---
 
