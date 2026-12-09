@@ -237,6 +237,10 @@ note operations touch neither.
    `.github/workflows/release.yml`, which runs the tests, rebuilds the wheel +
    sdist with `uv build`, and creates the GitHub Release with both artifacts
    attached. That workflow does **not** publish to PyPI; step 4 does that locally.
+   **Wait for that run to pass before steps 3 and 4**:
+   `gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status`.
+   A PyPI version can never be re-uploaded, so on a red run, fix it, bump to the
+   next patch and tag again; never publish the failed version.
 3. **Update the homebrew-tap formula** at `~/code/homebrew-tap/Formula/cognitive-ledger.rb`:
    point `url` at `.../archive/refs/tags/vX.Y.Z.tar.gz` and set `sha256` to
    `curl -sL <url> | shasum -a 256`. Commit and push the tap repo
