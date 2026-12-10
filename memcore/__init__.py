@@ -18,7 +18,7 @@ from memcore.schema import RetrievalCandidate, ScoreComponents, ScoredResult
 from memcore.rrf import fuse_ranked_lists, reciprocal_rank_fusion
 from memcore.trust import TrustVerdict, attach_trust_verdicts, trust_verdict
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "RetrievalCandidate",

@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 # name on PyPI belongs to an unrelated project.
 name = "cogled-memcore"
 readme = "README.md"
-version = "0.1.0"
+version = "0.1.1"
 description = "Shared retrieval contract for cognitive-ledger and yaams: result schema, RRF fusion, cross-encoder reranking, trust verdicts. Stdlib-only."
 requires-python = ">=3.11"
 # Deliberately empty: memcore is stdlib-only (see README.md). Do not add

@@ -12,6 +12,7 @@ dependencies = [
     "numpy",
     "rank-bm25",
     "textual>=0.60",
+    "cogled-memcore>=0.1.1",  # the memcore/ dir here, published from memcore/pyproject.toml
 ]
 
 [project.scripts]
@@ -39,11 +40,9 @@ test = [
 ]
 
 [tool.hatch.build.targets.wheel]
-# memcore is also separately installable (pip install -e ./memcore) for
-# consumers like yaams; bundling it here keeps the standalone ledger
-# install (brew/pipx) working without a second dist.
-packages = ["ledger", "memcore"]
-exclude = ["memcore/pyproject.toml", "memcore/README.md", "memcore/*.egg-info"]
+# memcore/ is its own dist (cogled-memcore, a dependency above), so the wheel
+# does not ship it: two dists owning the same files break on uninstall.
+packages = ["ledger"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

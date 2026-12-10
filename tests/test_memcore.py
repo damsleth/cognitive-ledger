@@ -98,6 +98,20 @@ def test_ledger_reexports_are_the_same_objects():
     assert ledger_rerank._RERANKER_CACHE is memcore_rerank._RERANKER_CACHE
 
 
+def test_reranker_device_is_passed_and_cached_per_device(monkeypatch):
+    from memcore import rerank
+
+    calls = []
+    fake_st = SimpleNamespace(CrossEncoder=lambda name, **kw: calls.append(kw) or object())
+    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_st)
+    monkeypatch.setattr(rerank, "_RERANKER_CACHE", {})
+    rerank.get_reranker("m", device="cpu")
+    rerank.get_reranker("m", device="cpu")
+    rerank.get_reranker("m")
+    assert [c["device"] for c in calls] == ["cpu", None]
+    assert set(rerank._RERANKER_CACHE) == {"m::512::cpu", "m::512"}
+
+
 # --- the stdlib-only rule ------------------------------------------------------ #
 
 def test_memcore_modules_have_no_top_level_third_party_imports():

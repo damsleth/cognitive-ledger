@@ -4,6 +4,10 @@
 
 ### Changed
 - `memcore` is published on PyPI as `cogled-memcore` (the bare name is taken by an unrelated project). The import name is still `memcore`.
+- The `cognitive-ledger` wheel no longer bundles `memcore`; it depends on `cogled-memcore>=0.1.1`.
+
+### Added
+- `memcore.rerank.get_reranker` and `rerank_pairs` take an optional `device` (cogled-memcore 0.1.1).
 
 ## 2026-12-08 (0.13.1)
 

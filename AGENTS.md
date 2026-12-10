@@ -180,7 +180,8 @@ older than 90 days. Commands and their safety rules: `docs/maintenance.md`.
 
 ## memcore (shared retrieval contract)
 
-`memcore/` is a separately installable package holding the contract shared with
+`memcore/` is its own PyPI dist, `cogled-memcore` (import name `memcore`; the
+bare PyPI name is someone else's), holding the contract shared with
 the sibling **yaams** repo: the `ScoredResult` schema, RRF fusion, the
 cross-encoder reranker and trust verdicts. Every public symbol and dataclass
 field in it is cross-repo API: additive changes only, and coordinate a yaams
@@ -188,6 +189,11 @@ update for anything else.
 
 - **memcore is stdlib-only.** Anything needing numpy stays in `ledger/`.
   (`memcore.rerank` imports sentence-transformers lazily, at call time.)
+- **The ledger wheel does not bundle memcore**; it depends on `cogled-memcore`.
+  A ledger release that needs a memcore change publishes memcore first: bump
+  `version` in `memcore/pyproject.toml` and `__version__` in
+  `memcore/__init__.py`, raise the pin in the root `pyproject.toml`, then
+  `cd memcore && rm -rf dist && uv build && uv publish`.
 - Inside ledger code, import through the re-export shims
   (`ledger.retrieval_types`, `ledger.rerank`,
   `ledger.query.reciprocal_rank_fusion`, `ledger.scoring.trust_verdict`,
