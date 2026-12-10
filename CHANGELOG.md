@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026-12-10 (0.13.2)
+
 ### Changed
 - `memcore` is published on PyPI as `cogled-memcore` (the bare name is taken by an unrelated project). The import name is still `memcore`.
 - The `cognitive-ledger` wheel no longer bundles `memcore`; it depends on `cogled-memcore>=0.1.1`.
