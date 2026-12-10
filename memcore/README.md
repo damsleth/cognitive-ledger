@@ -9,12 +9,18 @@ drifted. This package is the one canonical copy.
 ## Install
 
 ```bash
+pip install cogled-memcore      # from PyPI; the import name is `memcore`
 pip install -e ./memcore        # from the cognitive-ledger checkout
 ```
 
 Installs with **zero dependencies**. Inside the cognitive-ledger repo nothing
 needs installing — the package is importable straight off the checkout root,
 and the `cognitive-ledger` wheel bundles it.
+
+Never `pip install memcore`: that name on PyPI is an unrelated project. Do not
+install `cogled-memcore` next to `cognitive-ledger` either, both ship the
+`memcore` package. Publish with `cd memcore && rm -rf dist && uv build && uv publish`
+after bumping `version` here and `__version__` in `__init__.py`.
 
 ## Modules
 

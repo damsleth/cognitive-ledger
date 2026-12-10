@@ -8,7 +8,7 @@ the retrieval seam instead of carrying ported duplicates:
 - ``memcore.rerank``: the cross-encoder reranker helpers
 - ``memcore.trust``: trust verdicts and ``attach_trust_verdicts``
 
-Hard rule: memcore is **stdlib-only**. ``pip install memcore`` must never
+Hard rule: memcore is **stdlib-only**. ``pip install cogled-memcore`` must never
 pull another package. Anything that needs numpy stays in ``ledger``;
 ``memcore.rerank`` needs sentence-transformers only at *call* time (lazy
 import), never at import or install time.

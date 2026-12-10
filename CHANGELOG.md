@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `memcore` is published on PyPI as `cogled-memcore` (the bare name is taken by an unrelated project). The import name is still `memcore`.
+
 ## 2026-12-08 (0.13.1)
 
 ### Fixed
