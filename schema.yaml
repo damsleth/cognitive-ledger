@@ -31,7 +31,7 @@ types:
     prefix: "loop__"
     folder: "notes/05_open_loops"
     description: "Unresolved questions or tasks"
-    extra_fields: [status]
+    extra_fields: [status, snooze_until]
   concept:
     prefix: "concept__"
     folder: "notes/06_concepts"
@@ -152,7 +152,7 @@ frontmatter:
       - open       # active, needs resolution
       - closed     # resolved
       - blocked    # waiting on external
-      - snoozed    # deferred intentionally
+      - snoozed    # deferred intentionally; optional snooze_until: YYYY-MM-DD reopens it on that date
     project_status:  # status values for type == project
       - active
       - paused

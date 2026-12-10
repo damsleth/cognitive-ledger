@@ -7,10 +7,21 @@ one place to update; downstream callers import from here.
 
 from __future__ import annotations
 
+from datetime import date
+
 SOURCE_VALUES: frozenset[str] = frozenset({"user", "tool", "assistant", "inferred"})
 SCOPE_VALUES: frozenset[str] = frozenset({"home", "work", "dev", "personal", "life", "meta"})
 LANG_VALUES: frozenset[str] = frozenset({"en", "no", "mixed"})
 STATUS_VALUES: frozenset[str] = frozenset({"open", "closed", "blocked", "snoozed"})
+
+
+def effective_loop_status(status: str, snooze_until: object, today: date | None = None) -> str:
+    """A snoozed loop reads as open once its `snooze_until` date (YYYY-MM-DD) has come."""
+    if status == "snoozed" and snooze_until:
+        if str(snooze_until)[:10] <= (today or date.today()).isoformat():
+            return "open"
+    return status
+
 
 # Provenance triad: optional ingest-channel metadata, distinct from the
 # epistemic `source`. `source` is who/what the fact came from; `via` is

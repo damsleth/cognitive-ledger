@@ -34,6 +34,7 @@ from ledger.parsing import (
     NoteLink,
     strip_private_tags,
 )
+from ledger.schema_values import effective_loop_status
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +137,7 @@ class Frontmatter:
     scope: Scope
     lang: str
     status: LoopStatus | None = None  # Only for loops
+    snooze_until: str = ""  # Only for snoozed loops: YYYY-MM-DD wake date
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Frontmatter:
@@ -170,6 +172,7 @@ class Frontmatter:
             scope=scope,
             lang=data.get("lang", "en"),
             status=status,
+            snooze_until=str(data.get("snooze_until") or ""),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -185,6 +188,8 @@ class Frontmatter:
         }
         if self.status is not None:
             d["status"] = self.status.value
+        if self.snooze_until:
+            d["snooze_until"] = self.snooze_until
         return d
 
     # dict-like access for backward compatibility
@@ -299,10 +304,10 @@ class BaseNote:
 
     @property
     def status(self) -> str:
-        """Get status from frontmatter (primarily for loops)."""
+        """Get status from frontmatter (primarily for loops); a woken snoozed loop reads as open."""
         if self.frontmatter.status is None:
             return ""
-        return self.frontmatter.status.value
+        return effective_loop_status(self.frontmatter.status.value, self.frontmatter.snooze_until)
 
     @property
     def tags(self) -> list[str]:

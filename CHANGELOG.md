@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- A snoozed loop with `snooze_until: YYYY-MM-DD` reads as open from that date: `ledger loops`, `ledger briefing` and the boot context pick it up without editing the note.
+- The boot context and context profiles leave out snoozed loops that have not woken yet.
+
 ## 2026-12-10 (0.13.2)
 
 ### Changed

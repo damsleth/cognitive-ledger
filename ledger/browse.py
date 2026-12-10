@@ -23,6 +23,7 @@ from ledger.parsing import (
     shorten,
     strip_private_tags,
 )
+from ledger.schema_values import effective_loop_status
 
 
 @dataclass
@@ -77,6 +78,11 @@ def read_note(path: str | Path) -> tuple[dict[str, Any], str]:
 
 def loop_item(path: str | Path) -> BrowseItem:
     frontmatter, body = read_note(path)
+    if "status" in frontmatter:
+        # Display/filter copy only: a snoozed loop past its snooze_until reads as open.
+        frontmatter["status"] = effective_loop_status(
+            str(frontmatter["status"]).strip().lower(), frontmatter.get("snooze_until")
+        )
     sections = parse_sections(body)
 
     question = "\n".join(sections.get("question or task", [])).strip()

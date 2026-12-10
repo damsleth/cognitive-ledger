@@ -20,7 +20,8 @@ from ledger.retrieval import canonical_scope, compute_recency_component
 
 
 SCOPES = ("personal", "work", "dev")
-ACTIVE_LOOP_STATUSES = {"open", "blocked", "snoozed"}
+# Snoozed loops stay out until their snooze_until wakes them (they then read as open).
+ACTIVE_LOOP_STATUSES = {"open", "blocked"}
 NOTE_TYPE_MAP = {
     name: (layout.kind if not layout.has_status else layout.label)
     for name, layout in NOTE_LAYOUTS.items() if name != "concepts"
