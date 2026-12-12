@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from ledger.io.hashing import digest
 
-from dataclasses import fields
+from dataclasses import fields, replace
 import datetime as dt
 import heapq
 import json
@@ -25,7 +25,7 @@ from typing import Any, Union
 
 from ledger.layout import NOTE_LAYOUTS, indices_dir, logical_path, note_index_path, note_type_dir, resolve_path
 from ledger.config import get_config
-from ledger.hubs import unreviewed_count
+from ledger.hubs import decisions_as_of, unreviewed_count
 from ledger.io import safe_write_text
 from ledger.parsing import (
     extract_link_tokens,
@@ -437,6 +437,14 @@ def build_attention_tokens(
     return attention_tokens
 
 
+def _note_statement(body: str) -> str:
+    return "\n".join(parse_sections(body).get("statement", [])).strip() or first_content_line(body)
+
+
+def _note_tokens(title: str, statement: str, body: str, tags: list[str], slug: str) -> set[str]:
+    return tokenize(" ".join([title, statement, body, " ".join(tags), slug]))
+
+
 def _candidate_from_parts(
     path: Path,
     note_type: str,
@@ -446,10 +454,10 @@ def _candidate_from_parts(
     """Build retrieval candidate from parsed note content."""
     from ledger.parsing import strip_private_tags
     body = strip_private_tags(body)
-    sections = parse_sections(body)
     title = extract_title(body) or path.stem.replace("_", " ")
 
     if note_type == "loops":
+        sections = parse_sections(body)
         statement = "\n".join(sections.get("question or task", [])).strip()
         if not statement:
             statement = first_content_line(body)
@@ -459,7 +467,7 @@ def _candidate_from_parts(
         next_action = first_checkbox(next_action_text)
         status = str(frontmatter.get("status", "open")).strip().lower() or "open"
     else:
-        statement = "\n".join(sections.get("statement", [])).strip() or first_content_line(body)
+        statement = _note_statement(body)
         next_action = ""
         status = ""
 
@@ -490,8 +498,7 @@ def _candidate_from_parts(
     )
     slug = path.stem
 
-    searchable_text = " ".join([title, statement, body, " ".join(tags), slug])
-    note_tokens = tokenize(searchable_text)
+    note_tokens = _note_tokens(title, statement, body, tags, slug)
 
     tag_tokens: set[str] = set()
     for tag in tags:
@@ -864,6 +871,27 @@ def build_candidates_with_archive() -> list[RetrievalCandidate]:
 # ---------------------------------------------------------------------------
 
 
+def _project_as_of(candidate: RetrievalCandidate, instant: dt.datetime) -> RetrievalCandidate:
+    """Refresh content-derived fields on a copy, leaving the current index intact."""
+    body = decisions_as_of(candidate.body, instant.astimezone(dt.timezone.utc).date())
+    if body == candidate.body:
+        return candidate
+
+    statement = _note_statement(body)
+    slug = Path(candidate.path).stem
+    return replace(
+        candidate,
+        body=body,
+        statement=statement,
+        snippet=statement,
+        word_count=len(body.split()),
+        note_tokens=_note_tokens(candidate.title, statement, body, candidate.tags, slug),
+        attention_tokens=build_attention_tokens(
+            candidate.title, statement, statement, candidate.tags, candidate.scope, "", "", body, slug
+        ),
+    )
+
+
 def apply_temporal_filter(
     candidates: list[RetrievalCandidate],
     *,
@@ -917,7 +945,12 @@ def apply_temporal_filter(
                 filtered.append(c)
             # else: expired — skip silently
         else:
-            # --as-of path: apply temporal filter strictly.
+            if c.type == NOTE_LAYOUTS["projects"].label:
+                c = _project_as_of(c, as_of)
+                # Living hubs do not require note-level validity dates.
+                if not vf_raw and not vt_raw:
+                    filtered.append(c)
+                    continue
             if not vf_raw:
                 # Null valid_from = valid for all time (open left bound).
                 # Count rather than warn per-note to avoid spam.

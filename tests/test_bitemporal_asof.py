@@ -277,6 +277,42 @@ class TestNoteIndexBitemporalFields:
 # Integration tests with rank_query (lexical mode)
 # ---------------------------------------------------------------------------
 
+def test_project_decision_as_of_cli(tmp_cfg, monkeypatch, capsys):
+    import json
+
+    from ledger import cli, hubs
+
+    monkeypatch.setattr(hubs, "_now", lambda: "2026-05-01T00:00:00Z")
+    monkeypatch.setattr(hubs, "_today", lambda: "2026-06-01")
+    assert cli.main(["projects", "add", "acme", "--title", "Acme"]) == 0
+    decide = ["projects", "decide", "acme", "--area", "architecture", "--evidence"]
+    decision = "Keep all project data in the local production storage cluster"
+    assert cli.main([*decide, "original", "--", decision]) == 0
+    monkeypatch.setattr(hubs, "_today", lambda: "2026-06-10")
+    assert cli.main([*decide, "replacement", "--supersede", "--", decision + " permanently"]) == 0
+    capsys.readouterr()
+
+    def query(*args):
+        assert cli.main(["query", "Acme", "--retrieval-mode", "precomputed_index",
+                         "--view", "detail", "--json", *args]) == 0
+        result, = json.loads(capsys.readouterr().out)["results"]
+        return result
+
+    before = query("--as-of", "2026-06-05")
+    assert "original" in before["body"]
+    assert "replacement" not in json.dumps(before)
+    assert "superseded" not in json.dumps(before)
+    assert "original" not in json.dumps(query("--as-of", "2026-05-31"))
+    assert query("--as-of", "2026-06-01")["body"] == before["body"]
+    current = query()["body"]
+    assert "superseded 2026-06-10" in current and "replacement" in current
+    assert query("--as-of", "2026-06-10")["body"] == current
+
+    assert cli.main(["query", "replacement", "--retrieval-mode", "precomputed_index",
+                     "--as-of", "2026-06-05", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["results"] == []
+
+
 class TestAsOfRetrievalLexical:
     """End-to-end tests using rank_query in legacy (lexical) mode."""
 

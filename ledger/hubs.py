@@ -19,7 +19,7 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -349,6 +349,41 @@ class DuplicateDecision(ValueError):
     pass
 
 
+_DECISION_LINE = re.compile(
+    r"- (?P<day>\d{4}-\d{2}-\d{2}) \[(?P<area>[^]]+)\] (?P<decision>.*?) \(evidence: .*\)"
+)
+
+
+def _decision_line_as_of(line: str, day: date) -> str:
+    text = line.rstrip("\r\n")
+    struck = re.fullmatch(r"~~(.*)~~ superseded (\d{4}-\d{2}-\d{2})", text)
+    original = struck[1] if struck else text
+    match = _DECISION_LINE.fullmatch(original)
+    if not match:
+        return line
+    try:
+        start = date.fromisoformat(match["day"])
+        end = date.fromisoformat(struck[2]) if struck else None
+    except ValueError:
+        return line  # No reliable date on a malformed legacy entry.
+    if start > day:
+        return ""
+    if end and end > day:
+        return original + line[len(text):]
+    return line
+
+
+def decisions_as_of(body: str, day: date) -> str:
+    """Show decisions as recorded by the end of the given UTC calendar day."""
+    in_decisions = False
+    visible = []
+    for line in body.splitlines(keepends=True):
+        if line.startswith(("# ", "## ")):
+            in_decisions = line.rstrip().lower() == "## decisions"
+        visible.append(_decision_line_as_of(line, day) if in_decisions else line)
+    return "".join(visible)
+
+
 def decide(slug: str, area: str, evidence: str, decision: str, *, supersede: bool = False,
            agent: bool = False, notes_dir: Path | None = None) -> tuple[Path, str]:
     if area not in ("architecture", "product", "style"):
@@ -369,10 +404,10 @@ def decide(slug: str, area: str, evidence: str, decision: str, *, supersede: boo
         content = body[span[1]:span[2]].rstrip("\n") if span else ""
         best, best_score = None, 0.0
         for old in content.splitlines():
-            match = re.fullmatch(r"- \d{4}-\d{2}-\d{2} \[([^]]+)\] (.*?) \(evidence: .*\)", old)
-            if not match or match.group(1) != area:
+            match = _DECISION_LINE.fullmatch(old)
+            if not match or match["area"] != area:
                 continue
-            previous = match.group(2)
+            previous = match["decision"]
             score = 1.0 if _normalize_title(previous) == _normalize_title(decision) else _jaccard(
                 _word_set(previous), _word_set(decision))
             if score >= 0.8 and score > best_score:

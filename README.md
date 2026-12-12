@@ -225,6 +225,12 @@ ledger context --format boot                    # session boot payload
 ledger changed --since 2026-06-01 --type loops  # timeline digest of changes
 ```
 
+For project hubs, `--as-of` shows decisions written by `projects decide` through
+the requested UTC day. Earlier queries hide later entries and show the original
+decision without its later supersession mark. Decisions have day precision, so
+changes on the same day appear together. Undated entries and other hub sections
+retain their current contents.
+
 `--view detail` and the `--json` envelope also include a **trust verdict**
 (`high`/`medium`/`low` + reason) per result, derived from confidence,
 affirmations, supersession, and contradiction flags. It is display-only and

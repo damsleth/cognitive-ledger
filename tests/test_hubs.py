@@ -174,6 +174,15 @@ def test_project_decision_deduplication_and_supersession(notes):
         hubs.decide("acme", "style", " ", "Choose concise output", notes_dir=notes)
 
 
+def test_decisions_as_of_preserves_legacy_lines_and_other_sections():
+    from datetime import date
+
+    manual = "- Keep this undated decision\n- 2026-02-30 [style] Invalid (evidence: x)\n"
+    future = '- 2026-06-10 [style] Use blue (evidence: "review")\n'
+    body = "## Decisions\n" + manual + future + "## Log\n" + future
+    assert hubs.decisions_as_of(body, date(2026, 6, 5)) == "## Decisions\n" + manual + "## Log\n" + future
+
+
 def test_project_decide_cli_envelope(notes, capsys):
     import argparse
     import json
